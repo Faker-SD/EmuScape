@@ -1239,7 +1239,7 @@ function ucBuild(L){const R=[];
 // (own build) Settings → Cloud saves
 const SV={st:null,asked:0,busy:""};
 function svRefresh(){if(!api.savesStatus)return;SV.asked=Date.now();api.savesStatus().then(st=>{SV.st=st;if(st){cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto};if(info&&info.config)info.config.saves={...(info.config.saves||{}),...cfg.saves}}render()}).catch(()=>{})}
-if(api.onSavesStatus)api.onSavesStatus(s=>{if(s.state==="syncing")SV.busy="Syncing…";else{SV.busy="";if(s.state==="error")toast(s.error||"Cloud saves didn't sync");svRefresh()}if(isOpen)render()});
+if(api.onSavesStatus)api.onSavesStatus(s=>{if(s.state==="syncing"){SV.busy=s.total?`Syncing… ${s.done} / ${s.total}`:"Syncing…";SV.what=s.total?`${s.label}: ${s.done} of ${s.total} files`:""}else SV.what="";if(s.state==="syncing");else{SV.busy="";if(s.state==="error")toast(s.error||"Cloud saves didn't sync");svRefresh()}if(isOpen)render()});
 function svWhen(t){if(!t)return"never";const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":new Date(t).toLocaleDateString()}
 async function svDo(fn,okText){try{SV.busy="…";render();const st=await fn();SV.busy="";if(st&&st.mode!==undefined){SV.st=st;cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto,asked:true};if(info&&info.config)info.config.saves={...cfg.saves}}if(okText)toast(typeof okText==="function"?okText(st):okText);render()}catch(e){SV.busy="";toast(errMsg(e));render()}}
 function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
@@ -1252,7 +1252,7 @@ function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
   if(st.mode!=="off"){
     R.push(H("When"));
     R.push(T("Before and after every game","saves.auto",true,"Before a game starts, newer saves come down from the cloud (from your other PC); when it closes, its saves go up. Off: only when you press Sync now.",{ns:true}));
-    const L=st.last;R.push(A("Sync now",()=>SV.busy||st.busy?"Syncing…":"Sync now","Every emulator's saves, both ways: newer saves come down, this PC's newer saves go up.",()=>svDo(()=>api.savesSync().then(r=>{if(r&&r.status)return {...r.status,_r:r};return r}),st2=>{const r=st2&&st2._r;return r&&r.error?r.error:`Synced · ${r?r.up:0} up, ${r?r.down:0} down`}),{ns:true,sub:()=>({text:L?`Last: ${svWhen(L.at)} · ${L.up} up, ${L.down} down${L.err?" · "+L.err:""}`:"Not synced yet"})}));
+    const L=st.last;R.push(A("Sync now",()=>SV.busy||st.busy?"Syncing…":"Sync now","Every emulator's saves, both ways: newer saves come down, this PC's newer saves go up.",()=>svDo(()=>api.savesSync().then(r=>{if(r&&r.status)return {...r.status,_r:r};return r}),st2=>{const r=st2&&st2._r;return r&&r.error?r.error:`Synced · ${r?r.up:0} up, ${r?r.down:0} down`}),{ns:true,sub:()=>({text:SV.what?SV.what:L?`Last: ${svWhen(L.at)} · ${L.up} up, ${L.down} down${L.err?" · "+L.err:""}`:"Not synced yet"})}));
   }
   const P=st.places||[];R.push(H("What's backed up",{em:()=>String(P.length)}));
   if(!P.length)R.push(A("No saves found yet","","Set up your consoles' emulators first (Consoles): EmuScape finds where each one keeps its saves.",()=>{},{ns:true}));

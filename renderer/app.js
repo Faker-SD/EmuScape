@@ -1458,7 +1458,7 @@ async function savesHint(){const c=cfgInfo&&cfgInfo.config;if(!c||ANDROID||!api.
     secondary:["Not now",()=>{done();toast("It's in Settings → Cloud saves any time.")}]})}
 setTimeout(()=>savesHint(),20000);
 if(api.onSavesStatus)api.onSavesStatus(s=>{if(!s)return;
-  if(s.state==="syncing"&&s.dir==="pull")toast("Bringing your latest saves…");
+  if(s.state==="syncing"&&s.dir==="pull"&&s.done==null)toast("Bringing your latest saves…");
   else if(s.state==="done"&&s.down>0&&s.dir!=="push")toast(s.down===1?"1 newer save came from the cloud":`${s.down} newer saves came from the cloud`);
   else if(s.state==="error")toast("Cloud saves: "+(s.error||"didn't sync"))});
 // (beta.8) Steam Deck in Desktop Mode, EmuScape not started by Steam: the Deck's controller is a keyboard and mouse there,

@@ -34,7 +34,7 @@ async function token() {
   const t = readTok(); if (!t || !t.refresh) throw new Error('Sign in with Google first.');
   if (access && access.exp > Date.now() + 60000) return access.tok;
   const c = client(); if (!c) throw new Error('Google sign-in isn\'t set up in this build of EmuScape.');
-  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', signal: AbortSignal.timeout(30000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: t.refresh, grant_type: 'refresh_token' }) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { if (j.error === 'invalid_grant') { try { fs.unlinkSync(tokFile()); } catch {} throw new Error('Google sign-in expired: sign in again.'); } throw new Error('Google: ' + (j.error_description || j.error || r.status)); }
@@ -77,7 +77,8 @@ function signIn() {
 
 async function gfetch(url, opt = {}, tries = 3) {
   for (let i = 0; ; i++) {
-    const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + await token() } });
+    let r; try { r = await fetch(url, { ...opt, signal: AbortSignal.timeout(90000), headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + await token() } }); }
+    catch (e) { if (i < tries) { await new Promise(res => setTimeout(res, 1000 * (i + 1))); continue; } throw new Error('Google Drive didn\'t answer (' + (e.name === 'TimeoutError' ? 'timed out' : e.message) + ')'); }
     if (r.status === 401 && i < tries) { access = null; continue; }
     if ((r.status === 429 || r.status >= 500) && i < tries) { await new Promise(res => setTimeout(res, 800 * (i + 1))); continue; }
     if (!r.ok) { const t = await r.text().catch(() => '');
@@ -93,7 +94,7 @@ async function driveUpload(id, name, body) {
   const start = await gfetch(id ? `${UP}/${id}?uploadType=resumable` : `${UP}?uploadType=resumable`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(id ? {} : { name, parents: ['appDataFolder'] }) });
   const loc = start.headers.get('location'); if (!loc) throw new Error('Google Drive: no upload address');
   const data = Buffer.isBuffer(body) ? body : await fs.promises.readFile(body);
-  const r = await fetch(loc, { method: 'PUT', headers: { 'Content-Length': String(data.length) }, body: data });
+  const r = await fetch(loc, { method: 'PUT', signal: AbortSignal.timeout(300000), headers: { 'Content-Length': String(data.length) }, body: data });
   if (!r.ok) throw new Error('Google Drive upload ' + r.status);
   return (await r.json()).id;
 }
@@ -134,36 +135,54 @@ async function keepBackup(place, rel, runStamp) {
 function pruneBackups(key) { const d = path.join(dataDir, 'backups', key); try { const runs = fs.readdirSync(d).sort(); for (const r of runs.slice(0, Math.max(0, runs.length - 15))) fs.rmSync(path.join(d, r), { recursive: true, force: true }); } catch {} }
 
 // dir: 'pull' (before a game), 'push' (after it), 'both' (Sync now). → { up, down }
-async function syncPlace(be, place, dir, deadline) {
+async function syncPlace(be, place, dir, deadline, progress = () => {}) {
   const st = loadState(), base = st.places[place.key] || (st.places[place.key] = {});
   const local = await places.scan(place), man = await be.manifest(place.key), remote = man.files;
-  let up = 0, down = 0, changed = false; const run = stamp();
+  let up = 0, down = 0, changed = 0, done = 0; const run = stamp();
   const same = (a, b) => a && b && a.m === b.m && a.s === b.s;
+  // what to do with each file, decided first (so the progress can say "340 / 1200")
+  const plan = [];
   for (const rel of new Set([...Object.keys(local), ...Object.keys(remote)])) {
-    if (deadline && Date.now() > deadline) { log('Cloud saves: out of time for', place.key); break; }
     const L = local[rel], R = remote[rel], B = base[rel];
     if (same(L, R)) { base[rel] = { m: L.m, s: L.s }; continue; }
     const lc = !!L && !same(L, B), rc = !!R && !same(R, B);
     let act = null;
     if (!L && R) act = 'down'; // a save missing on this PC (deleted, emulator reinstalled): the backup brings it back (nothing is ever deleted)
     else if (lc && !rc) act = 'up'; else if (rc && !lc) act = 'down'; else if (lc && rc) act = (L.m >= R.m ? 'up' : 'down');
-    if (act === 'up' && dir === 'pull') continue; if (act === 'down' && dir === 'push') continue;
-    try {
-      if (act === 'up') {
-        const e = { m: L.m, s: L.s, dev: st.device, at: Date.now() };
-        await be.upload(place.key, rel, path.join(place.root, safeRel(rel)), e, R); remote[rel] = e; base[rel] = { m: L.m, s: L.s }; up++; changed = true;
-      } else if (act === 'down') {
-        const dst = path.join(place.root, safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true });
-        const tmp = dst + '.emuscape-tmp'; await be.download(place.key, rel, R, tmp);
-        if (L) await keepBackup(place, rel, run);
-        await fs.promises.rename(tmp, dst); try { await fs.promises.utimes(dst, R.m, R.m); } catch {}
-        base[rel] = { m: R.m, s: R.s }; down++;
-      }
-    } catch (e) { log('Cloud saves:', place.key, rel, act, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) throw e; }
+    if (!act || (act === 'up' && dir === 'pull') || (act === 'down' && dir === 'push')) continue;
+    plan.push({ rel, act, L, R });
   }
+  if (!plan.length) { saveState(); return { up, down }; }
+  progress(place, 0, plan.length);
+  let fatal = null, lastSave = Date.now();
+  const one = async ({ rel, act, L, R }) => {
+    if (act === 'up') {
+      const e = { m: L.m, s: L.s, dev: st.device, at: Date.now() };
+      await be.upload(place.key, rel, path.join(place.root, safeRel(rel)), e, R); remote[rel] = e; base[rel] = { m: L.m, s: L.s }; up++; changed++;
+    } else {
+      const dst = path.join(place.root, safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+      const tmp = dst + '.emuscape-tmp'; await be.download(place.key, rel, R, tmp);
+      if (L) await keepBackup(place, rel, run);
+      await fs.promises.rename(tmp, dst); try { await fs.promises.utimes(dst, R.m, R.m); } catch {}
+      base[rel] = { m: R.m, s: R.s }; down++;
+    }
+  };
+  // several files at once (Google Drive is slow one by one; a first sync on a new PC can be thousands of files)
+  let next = 0; const N = Math.min(6, plan.length);
+  const worker = async () => {
+    while (!fatal && next < plan.length) {
+      if (deadline && Date.now() > deadline) { log('Cloud saves: out of time for', place.key); return; }
+      const job = plan[next++];
+      try { await one(job); } catch (e) { log('Cloud saves:', place.key, job.rel, job.act, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) fatal = e; }
+      done++; progress(place, done, plan.length);
+      // the list of what's in the cloud is written along the way too: a sync cut short (EmuScape closed) doesn't upload again
+      if (changed && Date.now() - lastSave > 20000) { lastSave = Date.now(); try { man.at = Date.now(); man.dev = st.device; await be.saveManifest(place.key, man); saveState(); } catch (e) { log('Cloud saves: list not saved yet', e.message); } }
+    }
+  };
+  await Promise.all(Array.from({ length: N }, worker));
   if (changed) { man.at = Date.now(); man.dev = st.device; await be.saveManifest(place.key, man); }
   if (down) pruneBackups(place.key);
-  saveState(); return { up, down };
+  saveState(); if (fatal) throw fatal; return { up, down };
 }
 
 // the places of a game (its emulator + its console's games folders), or of every console set up
@@ -187,7 +206,8 @@ async function runOn(list, dir, why, ms) {
   const job = (async () => {
     let up = 0, down = 0, err = null;
     notify({ state: 'syncing', dir, why });
-    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline); up += r.up; down += r.down; } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
+    let shown = 0; const progress = (p, d, t) => { const now = Date.now(); if (d && d < t && now - shown < 400) return; shown = now; notify({ state: 'syncing', dir, why, label: p.label, done: d, total: t }); };
+    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline, progress); up += r.up; down += r.down; } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
     const st = loadState(); st.last = { at: Date.now(), up, down, err: err ? err.message : '', where: be.name }; saveState();
     log(`Cloud saves (${why}): ${up} up, ${down} down in ${Date.now() - t0} ms` + (err ? ' · ' + err.message : ''));
     notify({ state: err ? 'error' : 'done', dir, why, up, down, error: err ? err.message : '' });

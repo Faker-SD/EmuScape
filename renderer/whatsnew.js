@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.31', date: '2026-12-25', title: 'Faster cloud saves',
+    highlights: [
+      "Cloud saves: several files go up and down at once, so the first sync on a new PC is many times faster",
+      "Settings → Cloud saves shows how far a sync is (Syncing… 340 / 1200), and a connection that hangs no longer stops it"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.30', date: '2026-12-25', title: 'Clearer Google sign-in',
     highlights: [
       "Cloud saves: if Google's page was left without the Google Drive box ticked, EmuScape now says so and asks you to sign in again, instead of an error code"
