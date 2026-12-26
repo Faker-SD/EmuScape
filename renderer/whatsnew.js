@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.38', date: '2026-12-25', title: 'Reports go straight to the developer',
+    highlights: [
+      "Send report now sends with one click: no browser, no GitHub account needed"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.37', date: '2026-12-25', title: 'Send report',
     highlights: [
       "Settings → System → Send a report: say what went wrong and it goes to EmuScape's developer with the version, your setup and the last part of the log (no passwords, emails or your Windows user name)",
