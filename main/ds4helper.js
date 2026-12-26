@@ -92,7 +92,7 @@ async function before(cfg, pads, game) {
   try { const ps = (pads || []).some(p => p.style === 'ps'), pref = cfg.ui.ds4Type || 'auto';
     let kind = !ps || pref === 'xbox' ? 'xbox' : pref === 'ps' ? 'ps' : await Promise.race([typeFor(game || {}), new Promise(r => setTimeout(() => r(''), 6000))]);
     if (kind) setOutput(kind === 'ps' || kind === 'ps?' ? 'ps' : 'xbox'); /* not known (or no answer): left as the player had it */ } catch (e) { log('DS4Windows: controller type', e.message); }
-  try { open(true); startedByUs = true; log('DS4Windows: started for a PC game outside Steam (the pad shows as an Xbox controller)'); }
+  try { open(true); startedByUs = true; log('DS4Windows: started for a PC game outside Steam'); }
   catch (e) { log('DS4Windows: could not start', e.message); return false; }
   await new Promise(r => setTimeout(r, 2500)); // its Xbox controller in place before the game looks for controllers
   return true;

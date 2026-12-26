@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.50', date: '2026-12-26', title: 'No more false low-battery notices',
+    highlights: [
+      "The controller battery notice no longer reads DS4Windows' virtual PS4 controller (it has no battery and showed 0 %): only your real DualSense or DualShock counts"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.49', date: '2026-12-26', title: 'EmuScape takes care of more by itself',
     highlights: [
       "Save where you left off: quitting a game saves a state first; next time EmuScape asks if you want to continue from there",

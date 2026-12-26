@@ -51,6 +51,7 @@ function end() {
 let warned = 101;
 function battery(pct, charging) {
   if (charging || !(pct >= 0)) { if (charging) warned = 101; return; }
+  if (pct <= 0) return; // a pad with no battery reading: DS4Windows' virtual PS4 controller reads 0 % (a real pad shuts off before 0)
   if (ui().battWarn === false || !electron || !electron.Notification || !electron.Notification.isSupported()) return;
   const step = pct <= 5 ? 5 : pct <= 15 ? 15 : 101; if (step >= warned) return; warned = step; if (step > 15) return;
   try { new electron.Notification({ title: step === 5 ? 'Controller almost out of battery' : 'Controller battery low', body: `${pct}% left: plug it in to keep playing.`, silent: false }).show(); } catch {}

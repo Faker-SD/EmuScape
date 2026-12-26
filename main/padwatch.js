@@ -185,7 +185,7 @@ public class XI {
     short lx = NAxis(r[o], 128, 14, 256), ly = NAxis(128, r[o + 1], 14, 256), rx = NAxis(r[o + 2], 128, 14, 256), ry = NAxis(128, r[o + 3], 14, 256);
     lock (nLock) { p.btn = m; p.lt = lt; p.rt = rt; p.lx = lx; p.ly = ly; p.rx = rx; p.ry = ry; p.seen = true; p.full = full; p.at = Environment.TickCount; } }
   // (own build) the lowest battery of the PlayStation pads read now: "<percent> <charging 1/0>", or "" when none reported
-  public static string Batt() { lock (nLock) { int lo = 999; bool c = false; foreach (NPad q in nPads) if (q.ps && q.seen && q.batt >= 0 && q.batt < lo) { lo = q.batt; c = q.chg; } return lo == 999 ? "" : lo + " " + (c ? 1 : 0); } }
+  public static string Batt() { lock (nLock) { int lo = 999; bool c = false; foreach (NPad q in nPads) if (q.ps && q.seen && q.batt > 0 && q.batt < lo) { lo = q.batt; c = q.chg; } return lo == 999 ? "" : lo + " " + (c ? 1 : 0); } }
   public static uint FgPid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   // Is one of these processes showing a visible window that covers its whole monitor? (the game is up, fullscreen)
   public delegate bool EnumProc(IntPtr h, IntPtr l);
