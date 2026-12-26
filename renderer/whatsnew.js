@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.29', date: '2026-12-25', title: 'Cloud saves bring back lost saves',
+    highlights: [
+      "Cloud saves: a save that went missing on this PC (deleted, or the emulator reinstalled) comes back from your backup before the game starts"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.28', date: '2026-12-25', title: 'Sign in with Google for cloud saves',
     highlights: [
       "Cloud saves: Sign in with Google is on. Settings → Cloud saves → Google Drive → Sign in, and your saves are backed up to a private EmuScape folder in your Drive"

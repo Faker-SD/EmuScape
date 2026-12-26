@@ -140,7 +140,8 @@ async function syncPlace(be, place, dir, deadline) {
     if (same(L, R)) { base[rel] = { m: L.m, s: L.s }; continue; }
     const lc = !!L && !same(L, B), rc = !!R && !same(R, B);
     let act = null;
-    if (lc && !rc) act = 'up'; else if (rc && !lc) act = 'down'; else if (lc && rc) act = (L.m >= R.m ? 'up' : 'down');
+    if (!L && R) act = 'down'; // a save missing on this PC (deleted, emulator reinstalled): the backup brings it back (nothing is ever deleted)
+    else if (lc && !rc) act = 'up'; else if (rc && !lc) act = 'down'; else if (lc && rc) act = (L.m >= R.m ? 'up' : 'down');
     if (act === 'up' && dir === 'pull') continue; if (act === 'down' && dir === 'push') continue;
     try {
       if (act === 'up') {
