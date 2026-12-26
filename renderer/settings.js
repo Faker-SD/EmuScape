@@ -1242,6 +1242,13 @@ function svRefresh(){if(!api.savesStatus)return;SV.asked=Date.now();api.savesSta
 if(api.onSavesStatus)api.onSavesStatus(s=>{if(s.state==="syncing"){SV.busy=s.total?`Syncing… ${s.done} / ${s.total}`:"Syncing…";SV.what=s.total?`${s.label}: ${s.done} of ${s.total} files`:""}else SV.what="";if(s.state==="syncing");else{SV.busy="";if(s.state==="error")toast(s.error||"Cloud saves didn't sync");svRefresh()}if(isOpen)render()});
 function svWhen(t){if(!t)return"never";const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":new Date(t).toLocaleDateString()}
 async function svDo(fn,okText){try{SV.busy="…";render();const st=await fn();SV.busy="";if(st&&st.mode!==undefined){SV.st=st;cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto,asked:true};if(info&&info.config)info.config.saves={...cfg.saves}}if(okText)toast(typeof okText==="function"?okText(st):okText);render()}catch(e){SV.busy="";toast(errMsg(e));render()}}
+async function svOneGame(g){if(SV.gameBusy)return;SV.gameBusy=g.id;render();
+  try{let r=await api.savesSyncGame(g.id);
+    if(r&&r.conflicts&&r.conflicts.length&&window.BS_SAVEASK){const a=await BS_SAVEASK.open(r.conflicts.map(c=>({...c,name:c.name||g.title})));if(a){const r2=await api.savesResolve(a);r={...r2,whole:r.whole,up:(r.up||0)+(r2.up||0),down:(r.down||0)+(r2.down||0)}}}
+    if(r&&r.status){SV.st=r.status}
+    if(r&&r.error)toast(r.error);else if(r&&r.none)toast(`EmuScape doesn't know where ${g.title}'s emulator keeps its saves`);
+    else{const n=(r.up||0)+(r.down||0),w=r.whole?" (its emulator keeps every game's saves together: all synced)":"";toast(n?`${g.title}: ${r.up} up, ${r.down} down${w}`:`${g.title}: already the same here and in the cloud${w}`)}}
+  catch(e){toast(errMsg(e))}finally{SV.gameBusy=null;render()}}
 function svAsk(list){BS_SAVEASK.open(list).then(a=>{if(a)svDo(()=>api.savesResolve(a).then(r=>r&&r.status?{...r.status,_r:r}:r),st2=>{const r=st2&&st2._r;return r&&r.error?r.error:"Done · using the saves you picked"})})}
 function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
   const st=SV.st||{mode:(cfg.saves||{}).mode||"off",google:{}},g=st.google||{},R=[];
@@ -1255,6 +1262,10 @@ function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
     R.push(T("Before and after every game","saves.auto",true,"Before a game starts, newer saves come down from the cloud (from your other PC); when it closes, its saves go up. Off: only when you press Sync now.",{ns:true}));
     const L=st.last;R.push(A("Sync now",()=>SV.busy||st.busy?"Syncing…":"Sync now","Every emulator's saves, both ways: newer saves come down, this PC's newer saves go up.",()=>svDo(()=>api.savesSync().then(r=>{if(r&&r.status)return {...r.status,_r:r};return r}),st2=>{const r=st2&&st2._r;return (r&&r.conflicts&&r.conflicts.length&&window.BS_SAVEASK&&setTimeout(()=>svAsk(r.conflicts),300),r&&r.error?r.error:`Synced · ${r?r.up:0} up, ${r?r.down:0} down`+(r&&r.conflicts&&r.conflicts.length?` · ${r.conflicts.length} to choose`:""))}),{ns:true,sub:()=>({text:SV.what?SV.what:L?`Last: ${svWhen(L.at)} · ${L.up} up, ${L.down} down${L.err?" · "+L.err:""}`:"Not synced yet"})}));
   }
+  // (own build) Sync one game: the library's console games, opened as a list under this row
+  if(st.mode!=="off"&&api.savesSyncGame){R.push(A("Sync one game",()=>SV.gamesOpen?"Close":"Choose","Only one game's saves, both ways, instead of every emulator's. Also in a game's Details → ··· → Sync saves.",()=>{SV.gamesOpen=!SV.gamesOpen;if(SV.gamesOpen&&!SV.games)api.savesGames().then(L=>{SV.games=L||[];render()}).catch(()=>{SV.games=[];render()});render()},{ns:true}));
+    if(SV.gamesOpen){const G=SV.games;if(!G)R.push(A("Loading your games…","","",()=>{},{ns:true}));else if(!G.length)R.push(A("No console games yet","","Set up a console's games folder first.",()=>{},{ns:true}));
+      else{let last="";for(const g of G){if(g.console!==last){last=g.console;R.push(H(g.console))}R.push(A(g.title,()=>SV.gameBusy===g.id?"Syncing…":"Sync",`Sync ${g.title}'s saves with your cloud.`,()=>svOneGame(g),{ns:true,keys:"sync game "+g.title}))}}}}
   // (own build) games with two different saves (this PC and the cloud): the player picks (saveask.js)
   const CF=st.conflicts||[];
   if(CF.length&&window.BS_SAVEASK){R.push(H("Needs your choice",{em:()=>String(CF.length)}));

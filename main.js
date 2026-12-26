@@ -904,6 +904,34 @@ function askSaves(conflicts, when) {
     try { if (win.isMinimized()) win.restore(); win.focus(); } catch {} win.webContents.send('saves:ask', { id, when, conflicts }); });
 }
 handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
+// (own build) Sync this game (Details → ··· → Sync saves, Settings → Cloud saves → Sync one game): its ids for finding
+// its save files (Switch title id, PS / PSP serial, GameCube / Wii disc id) and its file name (RetroArch, saves beside it)
+function saveMatchOf(systemId, file) {
+  const toks = [], base = path.basename(file), stem = base.replace(/\.[^.]+$/, '');
+  try { const t = titleIdOf(systemId, file); if (t) toks.push(t); } catch {}
+  const sw = /\b(01[0-9a-f]{14})\b/i.exec(base); if (sw) toks.push(sw[1]);
+  if (systemId === 'gc' || systemId === 'wii') try { const d = covers.discId(file); if (d && d.length >= 4) { toks.push(d, d.slice(0, 4), Buffer.from(d.slice(0, 4), 'latin1').toString('hex')); } } catch {}
+  return { tokens: toks, stem };
+}
+handle('saves:syncGame', async ({ id } = {}) => {
+  const m = /^([a-z0-9-]+):(.+)$/i.exec(String(id || '')), def = m && CONSOLES.find(c => c.id === m[1]);
+  if (!def) throw new Error('Only console games have saves EmuScape can sync.');
+  if (!savesync.enabled()) throw new Error('Turn on Cloud saves first (Settings → Cloud saves).');
+  const { sc, file } = gameFile(def.id, m[2]), exe = gameEmuOverride(def.id, file) || sc.emulator;
+  const match = saveMatchOf(def.id, file);
+  saveHint = { titleId: String(match.tokens[0] || '').toLowerCase(), stem: match.stem.toLowerCase(), title: match.stem.replace(/\s*[\[(].*$/, '').trim() };
+  log('Cloud saves: sync one game', def.id, path.basename(file), match.tokens.join(',') || '(by name)');
+  const r = await savesync.syncGame(def.id, exe, match);
+  return { ...(r || {}), status: savesync.status() };
+});
+// the games Settings lists for "Sync one game": the library's console games
+handle('saves:games', async () => {
+  let lib = lastLib || null; if (!lib) try { lib = JSON.parse(await fs.promises.readFile(libCacheFile(), 'utf8')); } catch {}
+  const shelves = Array.isArray(lib) ? lib : (lib && (lib.shelves || lib.library)) || [], out = [];
+  for (const sh of shelves) { if (!sh || sh.kind !== 'console') continue;
+    for (const g of sh.games || []) if (g && g.file && (g.kind === 'rom' || !g.kind)) out.push({ id: sh.id + ':' + g.file, title: g.title || path.basename(g.file), console: sh.name || sh.id }); }
+  return out.slice(0, 5000);
+});
 handle('saves:resolve', (answers = {}) => savesync.resolve(answers).then(r => ({ ...(r || {}), status: savesync.status() })));
 handle('saves:status', () => savesync.status());
 handle('saves:set', (o = {}) => {

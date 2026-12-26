@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.33', date: '2026-12-25', title: 'Sync one game',
+    highlights: [
+      "Cloud saves for a single game: Details → ··· → Sync saves, or Settings → Cloud saves → Sync one game (a list of your games by console)",
+      "Only that game's saves go up and down; an emulator that keeps every game in one file (a PS2 memory card…) has all its saves synced, and EmuScape says so"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.32', date: '2026-12-25', title: 'You choose which save to keep',
     highlights: [
       "Cloud saves: when this PC and your other PC have different saves of a game, EmuScape asks which one to keep, with the date and time of each, instead of choosing by itself",

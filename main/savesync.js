@@ -135,15 +135,16 @@ async function keepBackup(place, rel, runStamp) {
 function pruneBackups(key) { const d = path.join(dataDir, 'backups', key); try { const runs = fs.readdirSync(d).sort(); for (const r of runs.slice(0, Math.max(0, runs.length - 15))) fs.rmSync(path.join(d, r), { recursive: true, force: true }); } catch {} }
 
 // dir: 'pull' (before a game), 'push' (after it), 'both' (Sync now). → { up, down }
-async function syncPlace(be, place, dir, deadline, progress = () => {}) {
+async function syncPlace(be, place, dir, deadline, progress = () => {}, only = null) {
   const st = loadState(), base = st.places[place.key] || (st.places[place.key] = {});
   const local = await places.scan(place), man = await be.manifest(place.key), remote = man.files;
+  const pick = only ? rel => only(place, rel) : () => true; // (own build) one game's files only (Sync this game)
   let up = 0, down = 0, changed = 0, done = 0; const run = stamp();
   const same = (a, b) => a && b && a.m === b.m && a.s === b.s;
   // (own build) two different saves of one game (changed here AND on another PC since they last agreed, or a PC joining
   // with saves of its own): EmuScape doesn't pick, the player does (decide[id] = 'local' | 'cloud'); until then both stay
   const decide = st.decide || (st.decide = {}), conflicts = st.conflicts || (st.conflicts = {}), clash = new Map();
-  const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])];
+  const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])].filter(pick);
   for (const rel of all) { const L = local[rel], R = remote[rel], B = base[rel];
     if (L && R && !same(L, R) && !same(L, B) && !same(R, B)) { const g = places.groupOf(place, rel), id = place.key + '|' + g;
       const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: nameFor(place.key, g) || places.groupName(g), local: 0, cloud: 0, dev: '', at: Date.now() };
@@ -167,7 +168,7 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}) {
     plan.push({ rel, act, L, R });
   }
   // the games still waiting for a choice (this place's old ones that no longer clash are dropped)
-  for (const id of Object.keys(conflicts)) if (conflicts[id].key === place.key && !clash.has(id)) delete conflicts[id];
+  for (const id of Object.keys(conflicts)) if (conflicts[id].key === place.key && !clash.has(id) && (!only || only(place, null, conflicts[id].group))) delete conflicts[id];
   for (const [id, c] of clash) if (!decide[id]) conflicts[id] = c;
   const waiting = [...clash.values()].filter(c => !decide[c.id]);
   if (!plan.length) { saveState(); return { up, down, conflicts: waiting }; }
@@ -219,7 +220,7 @@ function allPlaces() {
   return out;
 }
 
-async function runOn(list, dir, why, ms) {
+async function runOn(list, dir, why, ms, only = null) {
   const be = backend(); if (!be || !list.length) return null;
   if (busy) { try { await busy; } catch {} }
   const deadline = ms ? Date.now() + ms : 0, t0 = Date.now();
@@ -227,7 +228,7 @@ async function runOn(list, dir, why, ms) {
     let up = 0, down = 0, err = null; const waiting = [];
     notify({ state: 'syncing', dir, why });
     let shown = 0; const progress = (p, d, t) => { const now = Date.now(); if (d && d < t && now - shown < 400) return; shown = now; notify({ state: 'syncing', dir, why, label: p.label, done: d, total: t }); };
-    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline, progress); up += r.up; down += r.down; if (r.conflicts) waiting.push(...r.conflicts); } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
+    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline, progress, only); up += r.up; down += r.down; if (r.conflicts) waiting.push(...r.conflicts); } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
     const st = loadState(); st.last = { at: Date.now(), up, down, err: err ? err.message : '', where: be.name }; saveState();
     log(`Cloud saves (${why}): ${up} up, ${down} down in ${Date.now() - t0} ms` + (err ? ' · ' + err.message : ''));
     notify({ state: err ? 'error' : 'done', dir, why, up, down, error: err ? err.message : '', conflicts: waiting.length });
@@ -239,6 +240,20 @@ async function runOn(list, dir, why, ms) {
 const beforeGame = (systemId, exe) => enabled() && savesCfg().auto !== false ? runOn(placesFor(systemId, exe), 'pull', 'before the game', 25000).catch(e => log('Cloud saves before game', e.message)) : Promise.resolve(null);
 const afterGame = (systemId, exe) => { if (enabled() && savesCfg().auto !== false) setTimeout(() => runOn(placesFor(systemId, exe), 'push', 'after the game').catch(e => log('Cloud saves after game', e.message)), 2500); };
 const syncAll = () => runOn(allPlaces(), 'both', 'Sync now');
+// (own build) Sync this game: only the save files of one game, found by its ids (a Switch / PS title id, a disc id) or its
+// file name (RetroArch, saves next to the game); an emulator whose saves can't be told apart per game (one memory card for
+// every game…) has all its saves synced instead, and the answer says so (whole: true)
+async function syncGame(systemId, exe, match = {}) {
+  const list = placesFor(systemId, exe); if (!list.length) return { up: 0, down: 0, conflicts: [], none: true };
+  const toks = (match.tokens || []).map(t => String(t || '').toLowerCase()).filter(t => t.length >= 4), stem = String(match.stem || '').toLowerCase();
+  const only = (place, rel, group) => { const g = String(group || places.groupOf(place, rel)).toLowerCase(), last = g.split('/').pop(); return (stem && last === stem) || toks.some(t => g.includes(t)); };
+  // does any place hold files of this game (here or in the cloud)? else every save of its emulator
+  const be = backend(); if (!be) return null; let found = false;
+  for (const p of list) { const loc = await places.scan(p); if (Object.keys(loc).some(r => only(p, r))) { found = true; break; }
+    try { const man = await be.manifest(p.key); if (Object.keys(man.files || {}).some(r => only(p, r))) { found = true; break; } } catch {} }
+  const r = await runOn(list, 'both', 'this game', 0, found ? only : null);
+  return r ? { ...r, whole: !found } : r;
+}
 // the games waiting for a choice, and the choice itself: { id: 'local' | 'cloud' } → applied at once (that place synced)
 function conflicts() { return Object.values(loadState().conflicts || {}).sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)); }
 async function resolve(answers = {}) {
@@ -256,4 +271,4 @@ function status() {
     places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups'), conflicts: conflicts() };
 }
 
-module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, conflicts, resolve, _test: { syncPlace, folder, loadState } };
+module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, syncGame, conflicts, resolve, _test: { syncPlace, folder, loadState } };

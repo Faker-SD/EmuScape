@@ -234,6 +234,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   padsReset: () => call('pads:reset'),
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  savesSyncGame: id => call('saves:syncGame', { id: String(id || '') }), savesGames: () => call('saves:games'),
   savesAnswer: (id, answers) => call('saves:answer', { id, answers }), savesResolve: answers => call('saves:resolve', answers || {}),
   savesSync: () => call('saves:sync'), savesPickFolder: () => call('saves:pickFolder'), savesOpenBackups: () => call('saves:openBackups'),
   appRestart: () => call('app:restart'), // (own build) the controller icon's second click // (own build) click on the controller icon
