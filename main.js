@@ -919,12 +919,15 @@ handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if
 // (own build) Dolphin's player 1 follows the controller plugged in (main/padfollow.js): before a GameCube / Wii game, and
 // after it to remember the setup. The pads: padsense (2.5 s at most; none known → nothing changes)
 const dolphinCfgDir = exe => { try { const d = emucfg.dolphinUserDirs(exe).find(x => fs.existsSync(path.join(x, 'Config', 'GCPadNew.ini')) || fs.existsSync(path.join(x, 'Config', 'WiimoteNew.ini'))); return d ? path.join(d, 'Config') : ''; } catch { return ''; } };
+const EDEN_FAMILY_RE = /lichii|eglantine|eden|citron|sudachi|suyu|torzu|yuzu/i;
 async function dolphinPadFollow(systemId, exe, when) {
-  if (!(systemId === 'gc' || systemId === 'wii') || !/dolphin/i.test(path.basename(exe || ''))) return;
+  const base = path.basename(exe || ''), dolphin = (systemId === 'gc' || systemId === 'wii') && /dolphin/i.test(base), eden = (systemId === 'sw' || systemId === 'sw2') && EDEN_FAMILY_RE.test(base);
+  if (!dolphin && !eden) return; // (PCSX2 and the others use "the first controller" (SDL-0): they follow by themselves)
   try {
-    const dir = dolphinCfgDir(exe); if (!dir) return;
+    const dir = dolphin ? dolphinCfgDir(exe) : ''; if (dolphin && !dir) return;
     const pads = await Promise.race([padsense.list(), new Promise(r => setTimeout(() => r(null), 2500))]); if (!pads) return;
-    if (when === 'before') padfollow.beforeGame(dir, pads); else padfollow.afterGame(dir, pads);
+    if (dolphin) { if (when === 'before') padfollow.beforeGame(dir, pads); else padfollow.afterGame(dir, pads); }
+    else if (when === 'before') padfollow.edenBefore(exe, pads); else padfollow.edenAfter(exe, pads);
   } catch (e) { log('Controller follow failed', e.message); }
 }
 // (own build) Cloud saves for a PC game: its save folder (Details → ··· → Save folder), synced before and after it like an

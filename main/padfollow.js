@@ -103,4 +103,53 @@ function afterGame(cfgDir, pads) {
   if (learned) log('Controller follow: learned', learned);
 }
 
-module.exports = { init, beforeGame, afterGame, _t: { devKey, translate, SDL_NAMES } };
+// ---------- Eden's family (Eden, lichii, Eglantine, yuzu…): player 1's buttons name the pad by its SDL id ----------
+// player_0_button_a="engine:sdl,button:1,port:0,guid:050000004c050000e60c000000006800". The id is SDL's: the bus (0005
+// Bluetooth, 0003 USB), the maker and model (little-endian), a version and "h" for SDL's own driver (HIDAPI); Eden
+// clears the name checksum. The same DualSense on a cable is another id. SDL's own driver numbers every pad's buttons the
+// same way (south, east, west, north, back, guide, start, sticks, shoulders, d-pad), so player 1's buttons fit any such
+// pad with only the id changed. The id of each pad player 1 was set to is learned (one pad plugged in), and each pad's
+// whole setup is kept like Dolphin's.
+const hex4le = h => h.slice(2, 4) + h.slice(0, 2);
+const guessGuid = pad => (pad.bus === 'usb' ? '0300' : '0500') + '0000' + hex4le(pad.vendor) + '0000' + hex4le(pad.product) + '0000' + '0000' + '6800';
+const padKey = pad => pad.vendor + ':' + pad.product + ':' + (pad.bus || 'bt');
+const guidOfLine = l => (/guid:([0-9a-f]{32})/i.exec(l) || [])[1] || '';
+const P0 = /^player_0_[a-z0-9_]+(\\default)?=/;
+function edenIni(exe) {
+  const fam = ['lichii', 'eglantine', 'eden', 'citron', 'sudachi', 'suyu', 'torzu', 'yuzu'], base = path.basename(exe || '').toLowerCase(), c = [path.join(path.dirname(exe || ''), 'user', 'config', 'qt-config.ini')];
+  const names = [...fam.filter(n => base.includes(n)), ...fam.filter(n => !base.includes(n))];
+  if (process.env.APPDATA) for (const n of names) c.push(path.join(process.env.APPDATA, n, 'config', 'qt-config.ini'));
+  return c.find(f => { try { return fs.statSync(f).isFile(); } catch { return false; } }) || '';
+}
+function edenBefore(exe, pads) {
+  const f = edenIni(exe); if (!f || !Array.isArray(pads) || !pads.length) return null;
+  const ini = readIni(f); if (!ini) return null;
+  const at = sectionAt(ini.lines, 'Controls'); if (!at) return null;
+  const st = load(), idx = [], body = [];
+  for (let i = at.s + 1; i < at.e; i++) if (P0.test(ini.lines[i])) { idx.push(i); body.push(ini.lines[i]); }
+  const cur = body.map(guidOfLine).find(Boolean); if (!cur) return null; // keyboard, or nothing set up: theirs
+  const here = pads.filter(p => p.style !== 'xbox' || st.names['eden|' + padKey(p)]).map(p => ({ pad: p, guid: (st.names['eden|' + padKey(p)] || guessGuid(p)).toLowerCase() }));
+  if (!here.length || here.some(x => x.guid === cur.toLowerCase())) return null;
+  const to = here.find(x => st.setups['eden|' + x.guid]) || here[0];
+  st.setups['eden|' + cur.toLowerCase()] = body;
+  const saved = st.setups['eden|' + to.guid];
+  const next = saved ? saved : body.map(l => l.replace(/guid:[0-9a-f]{32}/gi, 'guid:' + to.guid).replace(/port:\d+/g, 'port:0'));
+  // the saved lines replace player 1's (same keys in a settings file Eden rewrites on close), new keys go after them
+  const byKey = new Map(next.map(l => [l.split('=')[0], l])); const done = new Set();
+  for (const i of idx) { const k = ini.lines[i].split('=')[0]; if (byKey.has(k)) { ini.lines[i] = byKey.get(k); done.add(k); } }
+  const extra = next.filter(l => !done.has(l.split('=')[0])); if (extra.length) ini.lines.splice(idx[idx.length - 1] + 1, 0, ...extra);
+  try { writeIni(f, ini); } catch (e) { log('Controller follow: could not write', f, e.message); return null; }
+  save(st); const msg = `player 1: ${cur} → ${to.guid}${saved ? ' (its own buttons)' : st.names['eden|' + padKey(to.pad)] ? '' : ' (guessed id)'}`;
+  log('Controller follow (' + path.basename(path.dirname(path.dirname(f))) + '):', msg); return msg;
+}
+function edenAfter(exe, pads) {
+  const f = edenIni(exe); if (!f) return; const ini = readIni(f); if (!ini) return;
+  const at = sectionAt(ini.lines, 'Controls'); if (!at) return;
+  const body = ini.lines.slice(at.s + 1, at.e).filter(l => P0.test(l)), cur = (body.map(guidOfLine).find(Boolean) || '').toLowerCase(); if (!cur) return;
+  const st = load(); st.setups['eden|' + cur] = body;
+  // one pad plugged in, and player 1 is set to a pad whose maker and model are that pad's: its id learned
+  const ps = pads || []; if (ps.length === 1) { const p = ps[0]; if (cur.slice(8, 12) === hex4le(p.vendor) && cur.slice(16, 20) === hex4le(p.product) && st.names['eden|' + padKey(p)] !== cur) { st.names['eden|' + padKey(p)] = cur; log('Controller follow: learned', padKey(p), '=', cur); } }
+  save(st);
+}
+
+module.exports = { init, beforeGame, afterGame, edenBefore, edenAfter, edenIni, _t: { devKey, translate, SDL_NAMES, guessGuid } };

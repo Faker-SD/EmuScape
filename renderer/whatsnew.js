@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.42', date: '2026-12-26', title: 'Switch and Switch 2 follow your controller too',
+    highlights: [
+      "Eden, lichii and the other Switch emulators: if player 1 is set to a controller that isn't on, it moves to the one you have on before the game starts",
+      "A DualSense on a cable or on Bluetooth counts as the controller you have on either way",
+      "Each controller keeps its own buttons, like in Dolphin",
+      "PCSX2 already uses whichever controller is on (it's set to \"the first controller\")"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.41', date: '2026-12-26', title: 'Dolphin follows your controller',
     highlights: [
       "GameCube and Wii: if Dolphin is still set to yesterday's controller (a Switch Pro) and you have another one on (a DualSense), player 1 moves to it before the game starts: no more opening Dolphin to change it",

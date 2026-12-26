@@ -16,7 +16,8 @@ function parse(out) {
   for (const l of lines) {
     const [id, cls, name] = l.split('|');
     const m = /VID_([0-9A-F]{4})&PID_([0-9A-F]{4})/i.exec(id) || /VID&0002([0-9A-F]{4})_PID&([0-9A-F]{4})/i.exec(id); if (!m) continue;
-    const k = m[1].toLowerCase() + ':' + m[2].toLowerCase(), o = seen.get(k) || { pad: false, xbox: false };
+    const k = m[1].toLowerCase() + ':' + m[2].toLowerCase(), o = seen.get(k) || { pad: false, xbox: false, bt: false, usb: false };
+    if (/VID&0002/i.test(id) || /^BTH/i.test(id)) o.bt = true; else o.usb = true; // (own build) Bluetooth or a cable: emulators that remember a pad by its SDL id (Eden's family) see two different pads
     if (/game controller|gamepad|joystick|controller/i.test(name || '')) o.pad = true;
     if (/^(XnaComposite|XboxComposite)$/i.test(cls || '')) o.xbox = true;
     seen.set(k, o);
@@ -28,7 +29,7 @@ function parse(out) {
     if (v === '28de' && p === '11ff') continue; // Steam's own virtual pad
     if (v === '045e') { if (!(o.xbox || /^0[2b]/.test(p))) continue; if (vigem && p === '028e') continue; } // an Xbox pad, not a mouse; not DS4Windows' virtual 360
     else if (!o.pad) continue; // a headset or another device from a pad maker
-    out2.push({ vendor: v, product: p, style: STYLE[v] || 'xbox' });
+    out2.push({ vendor: v, product: p, style: STYLE[v] || 'xbox', bus: o.usb && !o.bt ? 'usb' : o.bt && !o.usb ? 'bt' : o.usb ? 'usb' : 'bt' });
   }
   return out2;
 }
