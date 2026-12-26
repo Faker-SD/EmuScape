@@ -121,7 +121,7 @@ async function run(sysId, game, k, base0, opts) {
   for (const src of sources) {
     if (!ready(src, opts) || !due(e, src, now)) continue;
     if (opts.bg && src.bgLimit != null) bgUsed[src.id] = (bgUsed[src.id] || 0) + 1;
-    let got; try { got = await src.find(sysId, game); } catch (err) { log('More screenshots:', src.id, 'busy', (err && err.message) || ''); continue; } // (asked again next time)
+    let got; try { got = await src.find(sysId, game); } catch (err) { const m = (err && err.message) || ''; if (!err || !err.quiet || quietSaid.get(src.id + m) !== true) log('More screenshots:', src.id, 'busy', m); if (err && err.quiet) quietSaid.set(src.id + m, true); continue; } // (asked again next time)
     asked.push(src.id);
     for (const c of Array.isArray(got) ? got : []) if (c && typeof c.url === 'string' && KIND_RANK[c.kind] != null) cands.push({ url: c.url, kind: c.kind, src });
   }
@@ -157,6 +157,7 @@ async function run(sysId, game, k, base0, opts) {
 // items: [{ sysId, game, base }]. One game at a time; before each, opts.wait() (main: no game running, the screen quiet);
 // opts.stop() ends it. Games already at WANT, or with every source asked, cost nothing.
 let bgRun = null, bgNext = null;
+const quietSaid = new Map(); // (own build) a busy reason said once, not once per game
 function background(items, opts = {}) {
   bgNext = { items: Array.isArray(items) ? items : [], opts };
   if (bgRun) return bgRun;
@@ -189,9 +190,9 @@ function ssSource(ss, o = {}) {
 // (a console's list is kept here for ten minutes: read and parsed once for a whole background pass, not once per game)
 function lrSource(o) {
   const memo = new Map();
-  const listOf = async sysId => { for (const [k, v] of memo) if (Date.now() - v.at >= 10 * 60e3) memo.delete(k); const m = memo.get(sysId); if (m && Date.now() - m.at < 10 * 60e3) return m.names; const names = await o.index(sysId); if (names) memo.set(sysId, { at: Date.now(), names }); return names; };
+  const listOf = async sysId => { for (const [k, v] of memo) if (Date.now() - v.at >= 10 * 60e3) memo.delete(k); const m = memo.get(sysId); if (m && Date.now() - m.at < 10 * 60e3) return m.names; const names = await o.index(sysId).catch(() => null); memo.set(sysId, { at: Date.now(), names: names || null }); return names; }; // (own build) a list that can't be had is remembered too: it was fetched again for every game, every 1.5 s
   return { id: 'lr', ready: () => true,
-    find: async (sysId, game) => { const sys = o.systems[sysId]; if (!sys) return []; const names = await listOf(sysId); if (!names) throw new Error('no list');
+    find: async (sysId, game) => { const sys = o.systems[sysId]; if (!sys) return []; const names = await listOf(sysId); if (!names) { const e = new Error('no list for ' + sysId); e.quiet = true; throw e; }
       const name = names.length ? o.match(names, game, o.region ? o.region() : undefined) : null; if (!name) return [];
       const u = d => `https://thumbnails.libretro.com/${encodeURIComponent(sys)}/${d}/${encodeURIComponent(name + '.png')}`;
       return [{ url: u('Named_Snaps'), kind: 'play' }, { url: u('Named_Titles'), kind: 'title' }]; },

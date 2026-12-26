@@ -66,6 +66,7 @@ const wiimote = require('./main/wiimote'); // the Wii remote on the shelf (throu
 const padsense = require('./main/padsense'); // which real controllers are plugged in (button prompts)
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
+const padfollow = require('./main/padfollow'); // (own build) Dolphin's player 1 follows the controller plugged in
 const savefinder = require('./main/savefinder'); // (own build) where a PC game keeps its saves (Cloud saves)
 const savesync = require('./main/savesync'); // (own build) Cloud saves: Google Drive or a folder
 const report = require('./main/report'); // (own build) Send report → the repository's Issues on GitHub
@@ -661,6 +662,7 @@ function onExit(info) {
     const since = (Date.now() - lastLaunch.at) / 60000 + 2;
     setTimeout(() => ra.recent(since).then(list => { if (list.length && alive()) win.webContents.send('ra:unlocks', list); }).catch(e => log('RA recent', e.message)), 4000);
   }
+  if (lastLaunch && runKind === 'game' && process.platform === 'win32' && cfg.ui.padFollow !== false) dolphinPadFollow(lastLaunch.systemId, lastLaunch.exe, 'after').catch(() => {}); // (own build) its controller setup remembered
   if (pcRunId) { if ((runKind === 'app' || runKind === 'watch') && !(info && (info.failedToStart || info.quick))) savesync.afterPc(pcRunId); pcRunId = null; } // (own build) Cloud saves: a PC game's save folder up
   if (lastLaunch && runKind === 'game' && !(info && (info.failedToStart || info.quick))) savesync.afterGame(lastLaunch.systemId, lastLaunch.exe || undefined); // (own build) Cloud saves: this game's saves up, in the background
   lastLaunch = null;
@@ -914,6 +916,17 @@ function askSaves(conflicts, when) {
     try { if (win.isMinimized()) win.restore(); win.focus(); } catch {} win.webContents.send('saves:ask', { id, when, conflicts }); });
 }
 handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
+// (own build) Dolphin's player 1 follows the controller plugged in (main/padfollow.js): before a GameCube / Wii game, and
+// after it to remember the setup. The pads: padsense (2.5 s at most; none known → nothing changes)
+const dolphinCfgDir = exe => { try { const d = emucfg.dolphinUserDirs(exe).find(x => fs.existsSync(path.join(x, 'Config', 'GCPadNew.ini')) || fs.existsSync(path.join(x, 'Config', 'WiimoteNew.ini'))); return d ? path.join(d, 'Config') : ''; } catch { return ''; } };
+async function dolphinPadFollow(systemId, exe, when) {
+  if (!(systemId === 'gc' || systemId === 'wii') || !/dolphin/i.test(path.basename(exe || ''))) return;
+  try {
+    const dir = dolphinCfgDir(exe); if (!dir) return;
+    const pads = await Promise.race([padsense.list(), new Promise(r => setTimeout(() => r(null), 2500))]); if (!pads) return;
+    if (when === 'before') padfollow.beforeGame(dir, pads); else padfollow.afterGame(dir, pads);
+  } catch (e) { log('Controller follow failed', e.message); }
+}
 // (own build) Cloud saves for a PC game: its save folder (Details → ··· → Save folder), synced before and after it like an
 // emulator's saves. pcRunId: the PC game running now (its saves go up when it ends)
 let pcRunId = null;
@@ -1975,6 +1988,7 @@ async function launchGameNow(systemId, file, sc, histFile = file) {
   // Dolphin's warning pop-ups (e.g. "IPL file is not a known good dump") use its panic handlers.
   if (ipl && sc.hideDolphinWarnings) extra.push('-C', 'Dolphin.Interface.UsePanicHandlers=False');
   await setupPending(sc.emulator); // (beta.7) Set up for me, waiting for this emulator's settings file (made by its first run)
+  if (process.platform === 'win32' && cfg.ui.padFollow !== false) await dolphinPadFollow(systemId, sc.emulator, 'before'); // (own build)
   emucfg.beforeLaunch(systemId, sc.emulator, { quitCombo: cfg.ui.quitCombo === false ? null : (cfg.ui.quitComboKeys || 'l3+r3') }); extra.push(...emucfg.launchArgs(systemId, sc.emulator)); // Dolphin: borderless + no stop question for this run only
   // 3DS .cia: installed into Azahar the first time (the boot slide shows how far), then the installed copy is booted
   let rom = systemId === 'n3ds' ? await n3ds.bootFile(file, sc.emulator, t => { if (alive()) win.webContents.send('launch:status', String(t)); }) : file;
@@ -3496,6 +3510,7 @@ function startUp() {
   { const e = cfg.systems.sw2 && cfg.systems.sw2.emulator; if (e && !paths.isFile(emuPath(e))) nx2.builds(sw2Roots()).then(l => { const b = l.sort((a, c) => c.date - a.date)[0]; if (b && cfg.systems.sw2 && !paths.isFile(emuPath(cfg.systems.sw2.emulator))) { log('Switch 2: shelf build gone, now', b.label); applyCfg({ ...cfg, systems: { ...cfg.systems, sw2: { ...cfg.systems.sw2, emulator: b.exe } } }); } }).catch(() => {}); }
   if (cfg.ra && cfg.ra.key) { try { const raw = JSON.parse(fs.readFileSync(config.file(), 'utf8')); if (raw && raw.ra && raw.ra.key) persistCfg(cfg); } catch {} } // an older plain-text key: encrypt it now
   report.init({ logFile: LOG, log, getCfg: () => cfg, version: () => app.getVersion(), openUrl: u => shell.openExternal(u), dataDir: app.getPath('userData') });
+  padfollow.init({ dataDir: app.getPath('userData'), log });
   savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, nameFor: (k, g) => saveNameFor(k, g), openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)

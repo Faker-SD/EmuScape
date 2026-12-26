@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.41', date: '2026-12-26', title: 'Dolphin follows your controller',
+    highlights: [
+      "GameCube and Wii: if Dolphin is still set to yesterday's controller (a Switch Pro) and you have another one on (a DualSense), player 1 moves to it before the game starts: no more opening Dolphin to change it",
+      "Each controller keeps the buttons you set up for it in Dolphin: switch back and they come back",
+      "Settings → Controls → Dolphin uses the controller you have on (on by default)",
+      "Lighter in the background: the screenshot finder no longer asks for a list it can't get every second and a half"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.40', date: '2026-12-26', title: 'EmuScape finds your PC games\' saves',
     highlights: [
       "No need to know where a game saves: Settings → Cloud saves → PC games' saves looks through all your PC games, Steam or not, and backs up the ones it finds",

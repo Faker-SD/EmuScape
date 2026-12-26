@@ -416,6 +416,7 @@ function build(){
     C("Home menu layout","ui.homeLayout",[["side","Side guide"],["center","Centred card"]],"side","Where the Home menu appears.",{when:()=>gp("ui.homeMenu")!==false}),
     H("Quit combo"),
     T("Quit combo","ui.quitCombo",true,"Hold these buttons about a second while a game runs to close the emulator and come back; hold them on the shelf to quit EmuScape."),
+    ...((window.bsPlatform&&bsPlatform.os||"windows")==="windows"?[T("Dolphin uses the controller you have on","ui.padFollow",true,"Before a GameCube or Wii game, if Dolphin is set to a controller that isn't plugged in (yesterday's Switch Pro), player 1 moves to the one you have on now, with the buttons you set up for it in Dolphin before.",{keys:"controller dolphin switch dualsense change pad follow"})]:[]),
     {t:"choice",label:"Buttons to hold",when:()=>gp("ui.quitCombo")!==false,opts:comboOpts,...bindv("ui.quitComboKeys","l3+r3"),set:v=>{sp("ui.quitComboKeys",v);sp("ui.quitComboChosen",true)},info:"The buttons for the quit combo. They're the same buttons by position on every pad.",keys:"quit combo exit close game hold l3 r3 lb rb start back select plus minus options share"},
   ]},
   // (1.80) Box art first: the summary in the heading, Art Studio as the page's first row (with the games that have no cover)
