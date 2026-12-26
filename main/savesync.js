@@ -16,6 +16,7 @@ const savesCfg = () => (getCfg().saves || {});
 
 // ---------- Google: sign-in (the browser, PKCE, answer on 127.0.0.1) and the Drive app folder ----------
 const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
+const NO_DRIVE = 'Google didn\'t give EmuScape its Drive folder. Sign in again and tick the Google Drive box on Google\'s page.';
 function client() {
   let c = {}; try { c = require('./google-client.json'); } catch {}
   const id = process.env.EMUSCAPE_GOOGLE_ID || c.id || '', secret = process.env.EMUSCAPE_GOOGLE_SECRET || c.secret || '';
@@ -56,6 +57,7 @@ function signIn() {
         const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
           body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirect }) });
         const j = await r.json(); if (!r.ok || !j.refresh_token) throw new Error(j.error_description || j.error || 'no refresh token');
+        if (j.scope && !/drive\.appdata/.test(j.scope)) { try { await fetch('https://oauth2.googleapis.com/revoke?token=' + encodeURIComponent(j.refresh_token), { method: 'POST' }); } catch {} throw new Error(NO_DRIVE); } // Google's screen lets the Drive box be left unticked
         let email = ''; try { email = JSON.parse(Buffer.from(String(j.id_token).split('.')[1], 'base64url').toString()).email || ''; } catch {}
         writeTok({ refresh: j.refresh_token, email, at: Date.now() }); access = { tok: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 };
         res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(page(true, 'Your saves will be backed up to your Google Drive. You can close this tab and go back to EmuScape.'));
@@ -78,7 +80,10 @@ async function gfetch(url, opt = {}, tries = 3) {
     const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + await token() } });
     if (r.status === 401 && i < tries) { access = null; continue; }
     if ((r.status === 429 || r.status >= 500) && i < tries) { await new Promise(res => setTimeout(res, 800 * (i + 1))); continue; }
-    if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error('Google Drive ' + r.status + ' ' + t.slice(0, 160)); }
+    if (!r.ok) { const t = await r.text().catch(() => '');
+      // signed in without the Drive box ticked (or the access was taken back): forget that sign-in and say what to do
+      if (r.status === 403 && /insufficient|scope|PERMISSION_DENIED/i.test(t)) { signOut(); throw new Error(NO_DRIVE); }
+      let msg = ''; try { msg = JSON.parse(t).error.message; } catch {} throw new Error('Google Drive: ' + (msg || ('error ' + r.status)).slice(0, 140)); }
     return r;
   }
 }

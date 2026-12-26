@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.30', date: '2026-12-25', title: 'Clearer Google sign-in',
+    highlights: [
+      "Cloud saves: if Google's page was left without the Google Drive box ticked, EmuScape now says so and asks you to sign in again, instead of an error code"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.29', date: '2026-12-25', title: 'Cloud saves bring back lost saves',
     highlights: [
       "Cloud saves: a save that went missing on this PC (deleted, or the emulator reinstalled) comes back from your backup before the game starts"

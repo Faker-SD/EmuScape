@@ -30,6 +30,12 @@ jobs:
         env: { GID: '${{ secrets.GOOGLE_CLIENT_ID }}', GSECRET: '${{ secrets.GOOGLE_CLIENT_SECRET }}' }
         run: |
           if [ -n "$GID" ]; then node -e "require('fs').writeFileSync('main/google-client.json', JSON.stringify({ id: process.env.GID, secret: process.env.GSECRET }))"; echo "Google sign-in: on"; else echo "Google sign-in: no secrets yet (Cloud saves offers a folder)"; fi
+      - name: ScreenScraper developer login
+        if: steps.v.outputs.skip != '1'
+        shell: bash
+        env: { SSID: '${{ secrets.SS_DEV_ID }}', SSPASS: '${{ secrets.SS_DEV_PASS }}' }
+        run: |
+          if [ -n "$SSID" ]; then node -e "require('fs').writeFileSync('main/ss-dev.json', JSON.stringify({ devId: process.env.SSID, devPass: process.env.SSPASS }))"; echo "ScreenScraper developer login: on"; else echo "ScreenScraper developer login: no secrets yet"; fi
       - name: Build
         if: steps.v.outputs.skip != '1'
         shell: pwsh
