@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.28', date: '2026-12-25', title: 'Sign in with Google for cloud saves',
+    highlights: [
+      "Cloud saves: Sign in with Google is on. Settings → Cloud saves → Google Drive → Sign in, and your saves are backed up to a private EmuScape folder in your Drive"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.27', date: '2026-12-25', title: 'Cloud saves',
     highlights: [
       "Cloud saves: EmuScape keeps a copy of your game saves in your Google Drive (a private folder only EmuScape can see) or in a OneDrive, Dropbox or Google Drive folder you choose",
