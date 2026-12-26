@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.44', date: '2026-12-26', title: 'Channels: up and down change console again',
+    highlights: [
+      "In Channels, up / down at the top or bottom row change console (they did nothing, so it felt stuck)",
+      "Q / E (or Tab) change console in Channels too, like in Grid"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.43', date: '2026-12-26', title: 'Six new menu styles',
     highlights: [
       "Settings → Look → How games show: besides Shelf and Grid, now Channels, Tiles, Ribbon, Spotlight, Panels and Stack",

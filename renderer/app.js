@@ -4360,10 +4360,10 @@ addEventListener("keydown",e=>{
   if((k==="ArrowRight"||k==="ArrowLeft")&&e.repeat&&scrollCfg.kbd){const now=performance.now();if(now-kbdMoveAt<scrollCfg.kbd){e.preventDefault();return}kbdMoveAt=now}
   if(k==="ArrowRight")move(1);else if(k==="ArrowLeft")move(-1);
   else if(GV.on&&(k==="ArrowUp"||k==="ArrowDown")){gvVert(k==="ArrowDown"?1:-1)} /* (own build) Grid view: up / down a row of covers */
-  else if(window.MV&&MV.grid()&&(k==="ArrowUp"||k==="ArrowDown")){MV.vert(k==="ArrowDown"?1:-1)} /* (own build) Channels menu: up / down a row */
+  else if(window.MV&&MV.grid()&&(k==="ArrowUp"||k==="ArrowDown")&&MV.vert(k==="ArrowDown"?1:-1)){} /* (own build) Channels menu: up / down a row; at the top or bottom row they change console (below) */
   else if(k==="ArrowUp"){if(!e.repeat)sysStep(-1)}else if(k==="ArrowDown"){if(!e.repeat)sysStep(1)}
   else if(mode==="details"&&(k==="q"||k==="Q"||k==="e"||k==="E")){if(!e.repeat){dMenuClose(true);dTab(k==="q"||k==="Q"?-1:1)}} // (beta.7) Q / E: Details' tabs
-  else if(GV.on&&mode==="browse"&&(k==="q"||k==="Q"||k==="e"||k==="E"||k==="Tab")){e.preventDefault();if(!e.repeat)sysStep(k==="q"||k==="Q"||(k==="Tab"&&e.shiftKey)?-1:1)} /* (own build) Grid view: Q / E (or Tab) change console, as the arrows walk the covers */
+  else if((GV.on||(window.MV&&MV.grid()))&&mode==="browse"&&(k==="q"||k==="Q"||k==="e"||k==="E"||k==="Tab")){e.preventDefault();if(!e.repeat)sysStep(k==="q"||k==="Q"||(k==="Tab"&&e.shiftKey)?-1:1)} /* (own build) Grid view: Q / E (or Tab) change console, as the arrows walk the covers */
   else if(k==="q"||k==="Q"||k==="PageUp")skip(-1);else if(k==="e"||k==="E"||k==="PageDown")skip(1);
   else if(k==="z"||k==="Z")letter(-1);else if(k==="c"||k==="C")letter(1);
   else if(k==="j"||k==="J"){if(!e.repeat)flip()} /* (own build) J flips (was F) */
@@ -4757,7 +4757,7 @@ function pollBody(t){
         {const ry=ax[3]||0;if(Math.abs(ry)>.22){setInput("pad");panel.scrollTop+=ry*Math.abs(ry)*26*padF}}if(mode==="customize"){edge(gp,4,()=>custStep(-1));edge(gp,5,()=>custStep(1))}}
       else{
       if(h){setInput("pad");if(h!==held.dir){held={dir:h,t0:t,tl:t};move(h)}else{const f=scrollCfg.f,since=t-held.t0,gap=(since>1400*f?45:since>700*f?75:110)*f;if(since>320*f&&t-held.tl>gap){held.tl=t;move(h)}}}else held.dir=0; // Settings → Controller → Scroll speed
-      if(GV.on||(window.MV&&MV.grid())){const vf=GV.on?gvVert:MV.vert;if(v){setInput("pad");if(v!==prevBtn.gvV){prevBtn.gvV=v;prevBtn.gvT=t+380;vf(v)}else if(t>prevBtn.gvT){prevBtn.gvT=t+150;vf(v)}}else prevBtn.gvV=0} /* (own build) Grid view: up / down a row (held: keeps going) */
+      if(GV.on||(window.MV&&MV.grid())){const vf=GV.on?gvVert:MV.vert;if(v){setInput("pad");if(v!==prevBtn.gvV){prevBtn.gvV=v;prevBtn.gvT=t+380;if(vf(v)===false)sysStep(v)}else if(t>prevBtn.gvT){prevBtn.gvT=t+150;vf(v)}}else prevBtn.gvV=0} /* (own build) Grid view: up / down a row (held: keeps going) */
       else if(v&&!prevBtn.v){setInput("pad");sysStep(v)} /* (own build) up / down change console too (kept, alongside L2 / R2) */
       }
       prevBtn.v=!!v;prevBtn.h=!!h;

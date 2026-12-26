@@ -20,10 +20,11 @@ window.BS_MENUS = function (A) {
   MV.grid = () => MV.on && MV.style === "channels"; // up / down go a row (app.js asks)
   const COLS = 4, ROWS = 3, PER = COLS * ROWS;
   MV.vert = d => {
-    if (V.mode !== "browse" || !MV.grid()) return; const c = cur(); if (!c || !c.items || !c.items.length) return;
+    // true when it moved; false at the top or bottom row, so up / down change console there as on the shelf
+    if (V.mode !== "browse" || !MV.grid()) return false; const c = cur(); if (!c || !c.items || !c.items.length) return false;
     const n = c.items.length, pg = Math.floor(V.sel / PER), inPg = V.sel % PER; let k = V.sel + d * COLS;
-    if (Math.floor(k / PER) !== pg || k < 0 || k > n - 1) { if (d > 0 && Math.floor(inPg / COLS) < ROWS - 1 && pg * PER + inPg + COLS > n - 1 && Math.floor((n - 1) / COLS) > Math.floor(V.sel / COLS)) k = n - 1; else return; }
-    if (go(k)) play_("tick", { dir: d });
+    if (Math.floor(k / PER) !== pg || k < 0 || k > n - 1) { if (d > 0 && Math.floor(inPg / COLS) < ROWS - 1 && pg * PER + inPg + COLS > n - 1 && Math.floor((n - 1) / COLS) > Math.floor(V.sel / COLS)) k = n - 1; else return false; }
+    if (go(k)) { play_("tick", { dir: d }); return true; } return false;
   };
 
   const artOf = g => { if (!isGame(g)) return ""; const f = frontUrl(g); return (g.art && (g.art.hero || g.art.front)) || f || ""; };
