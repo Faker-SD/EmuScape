@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.47', date: '2026-12-26', title: 'The top bar shows in every menu style',
+    highlights: [
+      "Ribbon, Spotlight, Panels, Stack and Tiles covered the top bar: the consoles, the clock and the Settings button now show in all of them",
+      "Settings from anywhere: S on the keyboard, ☰ on the controller"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.46', date: '2026-12-26', title: 'Pick a menu style from pictures',
     highlights: [
       "Settings → Look → How games show is now a row of small pictures, like the themes: see each style before you pick it",

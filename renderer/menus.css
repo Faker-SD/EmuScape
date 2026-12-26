@@ -4,7 +4,7 @@ html.mv-show #scene,html.mv-show #stage,html.mv-show .shelf-wrap,html.mv-show #i
 #mv.show{opacity:1}
 #mv:not(.show){visibility:hidden}#mv:not(.show) *{pointer-events:none!important} /* hidden (Details, Settings, a game…): out of the mouse's way */
 #mv .mv-frame{position:absolute;left:4vw;right:4vw;top:var(--mv-top,120px);bottom:var(--mv-bot,84px);display:flex;flex-direction:column;pointer-events:auto}
-#mv .mv-bg{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity .45s}
+#mv .mv-bg{position:absolute;inset:0;z-index:-1;background:center/cover no-repeat;opacity:0;transition:opacity .45s}
 #mv .mv-bg.in{opacity:1}
 #mv .mv-track{position:relative;flex:0 0 auto}
 #mv .mv-t{cursor:pointer;flex:0 0 auto;position:relative}
@@ -76,7 +76,7 @@ html.mv-show.mv-is-channels .hud-top,html.mv-show.mv-is-channels #tabs,html.mv-s
 
 /* ribbon: small tiles near the top, the chosen one first and larger, its art behind everything */
 #mv.mv-ribbon .mv-bg{filter:saturate(1.1);mask-image:linear-gradient(90deg,transparent,#000 35%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%)}
-#mv.mv-ribbon::before,#mv.mv-spotlight::before,#mv.mv-panels::before,#mv.mv-stack::before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(5,10,25,.92),rgba(5,10,25,.55) 55%,rgba(5,10,25,.25)),linear-gradient(0deg,rgba(5,10,25,.85),transparent 55%)}
+#mv.mv-ribbon::before,#mv.mv-spotlight::before,#mv.mv-panels::before,#mv.mv-stack::before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(180deg,rgba(5,10,25,.88),rgba(5,10,25,.35) 130px,transparent 200px),linear-gradient(90deg,rgba(5,10,25,.92),rgba(5,10,25,.55) 55%,rgba(5,10,25,.25)),linear-gradient(0deg,rgba(5,10,25,.85),transparent 55%)} /* (the top darker: the console bar, the clock and the Settings button stay readable over bright art) */
 #mv.mv-ribbon .mv-frame,#mv.mv-spotlight .mv-frame,#mv.mv-panels .mv-frame,#mv.mv-stack .mv-frame{z-index:1}
 #mv.mv-ribbon .mv-track{order:-1;display:flex;align-items:flex-start;gap:12px;overflow:hidden;height:calc(min(22vh,13vw) + 12px);scrollbar-width:none}
 #mv.mv-ribbon .mv-t .mv-c{width:min(15vh,9vw);aspect-ratio:1;border-radius:4px;transition:width .2s,box-shadow .2s;box-shadow:0 4px 14px rgba(0,0,0,.4)}

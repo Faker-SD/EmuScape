@@ -49,7 +49,9 @@ window.BS_MENUS = function (A) {
       + '<button type="button" class="mv-pod l" data-a="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>'
       + '<div class="mv-clock"><div class="mv-time" id="mvTime"></div><div class="mv-date" id="mvDate"></div></div>'
       + '<button type="button" class="mv-pod r" data-a="find" title="Find a game"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg></button></div>';
-    document.body.append(d); MV.el = d;
+    // inside the app's own layer (#app is fixed: a layer of its own), under its top bar (5) and hints (6): on the body it
+    // covered them, and the Settings button could not be seen
+    const app = document.getElementById("app"); if (app) app.prepend(d); else document.body.append(d); MV.el = d;
     d.addEventListener("click", e => {
       if (V.mode !== "browse") return; const t = e.target.closest("[data-k]"), b = e.target.closest("[data-a]");
       if (b) { setInput("mouse"); const a = b.dataset.a;
