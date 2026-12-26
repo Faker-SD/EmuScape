@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.43', date: '2026-12-26', title: 'Six new menu styles',
+    highlights: [
+      "Settings → Look → How games show: besides Shelf and Grid, now Channels, Tiles, Ribbon, Spotlight, Panels and Stack",
+      "Channels: pages of rounded screens. Tiles: one row of big square tiles. Ribbon: small tiles along the top over the game's art",
+      "Spotlight: the game's art fills the screen. Panels: the chosen tile opens wide. Stack: big tiles leaning back in a line",
+      "Everything works the same in all of them: the consoles at the top, A / Enter plays, Y opens Details"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.42', date: '2026-12-26', title: 'Switch and Switch 2 follow your controller too',
     highlights: [
       "Eden, lichii and the other Switch emulators: if player 1 is set to a controller that isn't on, it moves to the one you have on before the game starts",

@@ -1,0 +1,92 @@
+/* (own build) Menu styles (menus.js): original layouts in the spirit of console home screens */
+html.mv-show #scene,html.mv-show #stage,html.mv-show .shelf-wrap,html.mv-show #info,html.mv-show #shelfLabel,html.mv-show .floor,html.mv-show .pv-panel{visibility:hidden}
+#mv{position:fixed;left:var(--mv-left,0);right:0;top:0;bottom:0;z-index:4;pointer-events:none;opacity:0;transition:opacity .18s;font-family:inherit;color:#fff}
+#mv.show{opacity:1}
+#mv .mv-frame{position:absolute;left:4vw;right:4vw;top:var(--mv-top,120px);bottom:var(--mv-bot,84px);display:flex;flex-direction:column;pointer-events:auto}
+#mv .mv-bg{position:absolute;inset:0;background:center/cover no-repeat;opacity:0;transition:opacity .45s}
+#mv .mv-bg.in{opacity:1}
+#mv .mv-track{position:relative;flex:0 0 auto}
+#mv .mv-t{cursor:pointer;flex:0 0 auto;position:relative}
+#mv .mv-c{position:relative;overflow:hidden;background:rgba(255,255,255,.06)}
+#mv .mv-c img{width:100%;height:100%;object-fit:cover;display:block}
+#mv .mv-x{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:10px;font-weight:600;font-size:14px;opacity:.85}
+#mv .mv-n{display:none}
+#mv button{font:inherit;color:inherit;cursor:pointer}
+#mv .mv-title{font-size:clamp(22px,2.4vw,40px);font-weight:700;letter-spacing:-.01em;line-height:1.1;text-shadow:0 2px 14px rgba(0,0,0,.5);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mv .mv-title.big{font-size:clamp(34px,4.4vw,72px);white-space:normal;max-width:60%}
+#mv .mv-meta{margin-top:6px;opacity:.75;font-size:15px}
+#mv .mv-acts{display:flex;align-items:center;gap:12px;margin-top:18px}
+#mv .mv-play{border:0;border-radius:999px;padding:12px 30px;background:#fff;color:#111;font-weight:700;font-size:16px}
+#mv .mv-more{border:1px solid rgba(255,255,255,.35);border-radius:999px;width:46px;height:46px;background:rgba(0,0,0,.25);font-size:20px}
+#mv .mv-time{opacity:.75;font-size:14px;margin-left:6px}
+#mv .mv-desc{max-width:52ch;opacity:.8;font-size:14px;line-height:1.5;margin:14px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+
+/* channels: a page of rounded screens on a soft light panel */
+#mv.mv-channels .mv-frame{background:linear-gradient(180deg,#f4f6f8,#dfe4ea);border-radius:28px;padding:26px 60px 18px;color:#2b3440;box-shadow:0 20px 60px rgba(0,0,0,.35)}
+#mv.mv-channels .mv-track{flex:1 1 auto;overflow:hidden;min-height:0}
+#mv.mv-channels .mv-track{display:flex}
+#mv.mv-channels .mv-page{flex:0 0 100%;height:100%;min-height:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:repeat(3,minmax(0,1fr));gap:2.2vh 1.6vw;transform:translateX(calc(var(--pg,0) * -100%));transition:transform .35s cubic-bezier(.3,.7,.2,1)}
+#mv.mv-channels .mv-t{min-height:0;min-width:0}
+#mv.mv-channels .mv-c img{position:absolute;inset:0}
+#mv.mv-channels .mv-t .mv-c{width:100%;height:100%;border-radius:22px;border:3px solid #cfd6de;background:#fff;box-shadow:inset 0 0 0 1px rgba(255,255,255,.8);transition:border-color .15s,transform .15s,box-shadow .15s}
+#mv.mv-channels .mv-t .mv-c img{object-position:center 30%}
+#mv.mv-channels .mv-empty .mv-c{background:repeating-linear-gradient(135deg,#eef1f4 0 10px,#e6eaee 10px 20px);border-style:solid}
+#mv.mv-channels .mv-empty{cursor:default}
+#mv.mv-channels .mv-x{color:#45505c}
+#mv.mv-channels .mv-t.on .mv-c{border-color:#39a7e6;box-shadow:0 0 0 4px rgba(57,167,230,.35),0 10px 24px rgba(30,60,90,.25);transform:scale(1.04)}
+#mv.mv-channels .mv-arrow{position:absolute;top:50%;transform:translateY(-50%);width:44px;height:64px;border:0;border-radius:14px;background:rgba(255,255,255,.85);color:#39a7e6;font-size:40px;line-height:1;box-shadow:0 4px 14px rgba(0,0,0,.15)}
+#mv.mv-channels .mv-arrow.l{left:-52px}#mv.mv-channels .mv-arrow.r{right:-52px}
+#mv.mv-channels .mv-foot{flex:0 0 auto;display:flex;align-items:baseline;gap:16px;padding-top:14px;border-top:2px solid #cfd6de;margin-top:16px}
+#mv.mv-channels .mv-ch-name{font-size:22px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#mv.mv-channels .mv-ch-meta{opacity:.6;font-size:15px;white-space:nowrap}
+
+/* tiles: one row of big square tiles, the chosen one outlined */
+#mv.mv-tiles .mv-frame{justify-content:center}
+#mv.mv-tiles .mv-head{height:52px;display:flex;align-items:flex-end;padding:0 8vw 10px}
+#mv.mv-tiles .mv-title{font-size:clamp(18px,1.6vw,26px);font-weight:600;color:#4fc3ff;text-shadow:none}
+#mv.mv-tiles .mv-track{display:flex;gap:18px;overflow:hidden;padding:14px 8vw;scrollbar-width:none}
+#mv.mv-tiles .mv-t .mv-c{width:min(34vh,22vw);aspect-ratio:1;border-radius:6px;box-shadow:0 6px 18px rgba(0,0,0,.35)}
+#mv.mv-tiles .mv-t .mv-c img{object-position:center 25%}
+#mv.mv-tiles .mv-t.on .mv-c{outline:5px solid #4fc3ff;outline-offset:4px;animation:mvPulse 1.6s ease-in-out infinite}
+@keyframes mvPulse{50%{outline-color:#9be0ff}}
+#mv.mv-tiles .mv-foot{display:flex;justify-content:center;padding-top:34px}
+#mv.mv-tiles .mv-round{display:flex;gap:28px}
+#mv.mv-tiles .mv-round button{width:64px;height:64px;border-radius:50%;border:0;background:rgba(255,255,255,.12);font-size:22px;box-shadow:0 4px 14px rgba(0,0,0,.3)}
+#mv.mv-tiles .mv-round button:hover{background:rgba(79,195,255,.35)}
+
+/* ribbon: small tiles near the top, the chosen one first and larger, its art behind everything */
+#mv.mv-ribbon .mv-bg{filter:saturate(1.1);mask-image:linear-gradient(90deg,transparent,#000 35%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%)}
+#mv.mv-ribbon::before,#mv.mv-spotlight::before,#mv.mv-panels::before,#mv.mv-stack::before{content:"";position:absolute;inset:0;z-index:0;background:linear-gradient(90deg,rgba(5,10,25,.92),rgba(5,10,25,.55) 55%,rgba(5,10,25,.25)),linear-gradient(0deg,rgba(5,10,25,.85),transparent 55%)}
+#mv.mv-ribbon .mv-frame,#mv.mv-spotlight .mv-frame,#mv.mv-panels .mv-frame,#mv.mv-stack .mv-frame{z-index:1}
+#mv.mv-ribbon .mv-track{order:-1;display:flex;align-items:flex-start;gap:12px;overflow:hidden;height:calc(min(22vh,13vw) + 12px);scrollbar-width:none}
+#mv.mv-ribbon .mv-t .mv-c{width:min(15vh,9vw);aspect-ratio:1;border-radius:4px;transition:width .2s,box-shadow .2s;box-shadow:0 4px 14px rgba(0,0,0,.4)}
+#mv.mv-ribbon .mv-t.on .mv-c{width:min(22vh,13vw);box-shadow:0 0 0 3px #fff,0 10px 30px rgba(0,0,0,.5)}
+#mv.mv-ribbon .mv-head{margin-top:28px}
+#mv.mv-ribbon .mv-foot{margin-top:auto;padding-bottom:10px}
+
+/* spotlight: the chosen game's art fills the screen, small icons above its name */
+#mv.mv-spotlight .mv-bg{transform:scale(1.02)}
+#mv.mv-spotlight .mv-track{display:flex;gap:14px;overflow:hidden;padding:6px 4px 10px;scrollbar-width:none}
+#mv.mv-spotlight .mv-t .mv-c{width:min(11vh,7vw);aspect-ratio:1;border-radius:14px;opacity:.8;transition:transform .2s,opacity .2s}
+#mv.mv-spotlight .mv-t.on .mv-c{opacity:1;transform:scale(1.18);box-shadow:0 0 0 3px #fff}
+#mv.mv-spotlight .mv-t.on{margin:0 10px}
+#mv.mv-spotlight .mv-foot{margin-top:auto;padding-bottom:8px}
+
+/* panels: a row where the chosen tile opens wide to show its art */
+#mv.mv-panels .mv-bg{filter:blur(18px) saturate(1.2);opacity:.0;transform:scale(1.1)}
+#mv.mv-panels .mv-bg.in{opacity:.55}
+#mv.mv-panels .mv-head{margin-bottom:18px}
+#mv.mv-panels .mv-track{display:flex;gap:10px;overflow:hidden;height:min(30vh,18vw);scrollbar-width:none}
+#mv.mv-panels .mv-t .mv-c{height:100%;width:min(30vh,18vw);border-radius:8px;transition:width .3s cubic-bezier(.3,.7,.2,1)}
+#mv.mv-panels .mv-t.on .mv-c{width:min(60vh,40vw);box-shadow:0 0 0 3px #fff,0 12px 30px rgba(0,0,0,.45)}
+#mv.mv-panels .mv-foot{margin-top:6px}
+
+/* stack: big tiles leaning back in a line, the chosen one in front */
+#mv.mv-stack .mv-bg{filter:blur(24px) brightness(.6);transform:scale(1.15)}
+#mv.mv-stack .mv-track{height:min(42vh,26vw);perspective:1400px;perspective-origin:30% 50%;margin-top:8px}
+#mv.mv-stack .mv-t{position:absolute;left:6%;top:0;height:100%;transition:transform .35s cubic-bezier(.3,.7,.2,1),opacity .35s;transform-origin:left center}
+#mv.mv-stack .mv-t .mv-c{height:100%;aspect-ratio:16/10;border-radius:6px;box-shadow:0 18px 40px rgba(0,0,0,.55)}
+#mv.mv-stack .mv-t.on .mv-c{box-shadow:0 0 0 3px #fff,0 18px 40px rgba(0,0,0,.6)}
+#mv.mv-stack .mv-head{margin-bottom:8px}
+#mv.mv-stack .mv-foot{margin-top:auto}
+@media (prefers-reduced-motion:reduce){#mv *{transition:none!important;animation:none!important}}

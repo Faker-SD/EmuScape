@@ -4360,6 +4360,7 @@ addEventListener("keydown",e=>{
   if((k==="ArrowRight"||k==="ArrowLeft")&&e.repeat&&scrollCfg.kbd){const now=performance.now();if(now-kbdMoveAt<scrollCfg.kbd){e.preventDefault();return}kbdMoveAt=now}
   if(k==="ArrowRight")move(1);else if(k==="ArrowLeft")move(-1);
   else if(GV.on&&(k==="ArrowUp"||k==="ArrowDown")){gvVert(k==="ArrowDown"?1:-1)} /* (own build) Grid view: up / down a row of covers */
+  else if(window.MV&&MV.grid()&&(k==="ArrowUp"||k==="ArrowDown")){MV.vert(k==="ArrowDown"?1:-1)} /* (own build) Channels menu: up / down a row */
   else if(k==="ArrowUp"){if(!e.repeat)sysStep(-1)}else if(k==="ArrowDown"){if(!e.repeat)sysStep(1)}
   else if(mode==="details"&&(k==="q"||k==="Q"||k==="e"||k==="E")){if(!e.repeat){dMenuClose(true);dTab(k==="q"||k==="Q"?-1:1)}} // (beta.7) Q / E: Details' tabs
   else if(GV.on&&mode==="browse"&&(k==="q"||k==="Q"||k==="e"||k==="E"||k==="Tab")){e.preventDefault();if(!e.repeat)sysStep(k==="q"||k==="Q"||(k==="Tab"&&e.shiftKey)?-1:1)} /* (own build) Grid view: Q / E (or Tab) change console, as the arrows walk the covers */
@@ -4756,7 +4757,7 @@ function pollBody(t){
         {const ry=ax[3]||0;if(Math.abs(ry)>.22){setInput("pad");panel.scrollTop+=ry*Math.abs(ry)*26*padF}}if(mode==="customize"){edge(gp,4,()=>custStep(-1));edge(gp,5,()=>custStep(1))}}
       else{
       if(h){setInput("pad");if(h!==held.dir){held={dir:h,t0:t,tl:t};move(h)}else{const f=scrollCfg.f,since=t-held.t0,gap=(since>1400*f?45:since>700*f?75:110)*f;if(since>320*f&&t-held.tl>gap){held.tl=t;move(h)}}}else held.dir=0; // Settings → Controller → Scroll speed
-      if(GV.on){if(v){setInput("pad");if(v!==prevBtn.gvV){prevBtn.gvV=v;prevBtn.gvT=t+380;gvVert(v)}else if(t>prevBtn.gvT){prevBtn.gvT=t+150;gvVert(v)}}else prevBtn.gvV=0} /* (own build) Grid view: up / down a row (held: keeps going) */
+      if(GV.on||(window.MV&&MV.grid())){const vf=GV.on?gvVert:MV.vert;if(v){setInput("pad");if(v!==prevBtn.gvV){prevBtn.gvV=v;prevBtn.gvT=t+380;vf(v)}else if(t>prevBtn.gvT){prevBtn.gvT=t+150;vf(v)}}else prevBtn.gvV=0} /* (own build) Grid view: up / down a row (held: keeps going) */
       else if(v&&!prevBtn.v){setInput("pad");sysStep(v)} /* (own build) up / down change console too (kept, alongside L2 / R2) */
       }
       prevBtn.v=!!v;prevBtn.h=!!h;
@@ -5536,7 +5537,7 @@ window.Shelf={
   setAutoShelves:o=>{if(!cfgInfo||!o||typeof o!=="object")return;cfgInfo.config.ui.autoShelves=Object.assign({},o);reHome()},autoChoices:()=>autoChoices(),
   homeButton:()=>{if(qm.open){qmClose();return "closed"}qmOpen();return qm.open?"opened":"busy"},quickMenuOpen:()=>!!qm.open, // the Thor's Home key while EmuScape is the Home app
   _mus:{set:(k,v)=>musSetOpt(k,v),style:()=>musStyle(),hist:h=>{HIST=Object.assign({},HIST,h||{})},tv:()=>({ch:tvS.ch,n:tvS.list.length,list:tvS.list.slice(0,4).map(e=>String(e.key).slice(0,12)),i:tvS.i,ads:tvS.ads.length,bad:[...tvS.bad],guide:!!tvS.guide}),games:()=>allShelves.filter(sh=>sh.kind==="console").flatMap(sh=>ownItems(sh).filter(isGame).map(g=>({id:g.id,title:g.title,sys:sh.id})))}, // museum test hooks (the harness can't see these names)
-  refresh,flushSaves,toast,shuffle,cleanLogo,attractNow:()=>{lastInputAt=-1e9;attractCheck()},sound:(o)=>{if(o&&o.enabled!=null){soundOn=!!o.enabled;musTvVol()}if(o&&o.volume!=null&&cfgInfo){cfgInfo.config.ui.volume=+o.volume;paintVol()}if(window.Sound){Sound.set(o);if(o.preview)Sound.play(o.preview);if((o.tabPos!==undefined||o.tabShow!==undefined)&&cfgInfo){if(o.tabPos!==undefined)cfgInfo.config.ui.tabPos=o.tabPos;if(o.tabShow!==undefined)cfgInfo.config.ui.tabShow=o.tabShow;tbApply()}if(o.view!==undefined&&cfgInfo){cfgInfo.config.ui.view=o.view==="grid"?"grid":"shelf";gvTick()}if(o.conMusic!==undefined){conMusicLive={map:o.conMusic||{},on:o.conMusicOn!==false};ambient(mmWant)}if(o.music!=null||o.musicLevel!=null){if(o.music!=null)mmTrack=String(o.music);if(o.musicLevel!=null)mmLevel=+o.musicLevel;ambient(mmWant)}else if(o.enabled===true)ambient(mmWant)}},raReload:()=>{RA.shelf={};RA.game.clear();raInit()},
+  refresh,flushSaves,toast,shuffle,cleanLogo,attractNow:()=>{lastInputAt=-1e9;attractCheck()},sound:(o)=>{if(o&&o.enabled!=null){soundOn=!!o.enabled;musTvVol()}if(o&&o.volume!=null&&cfgInfo){cfgInfo.config.ui.volume=+o.volume;paintVol()}if(window.Sound){Sound.set(o);if(o.preview)Sound.play(o.preview);if((o.tabPos!==undefined||o.tabShow!==undefined)&&cfgInfo){if(o.tabPos!==undefined)cfgInfo.config.ui.tabPos=o.tabPos;if(o.tabShow!==undefined)cfgInfo.config.ui.tabShow=o.tabShow;tbApply()}if(o.view!==undefined&&cfgInfo){cfgInfo.config.ui.view=["grid","channels","tiles","ribbon","spotlight","panels","stack"].includes(o.view)?o.view:"shelf";gvTick()}if(o.conMusic!==undefined){conMusicLive={map:o.conMusic||{},on:o.conMusicOn!==false};ambient(mmWant)}if(o.music!=null||o.musicLevel!=null){if(o.music!=null)mmTrack=String(o.music);if(o.musicLevel!=null)mmLevel=+o.musicLevel;ambient(mmWant)}else if(o.enabled===true)ambient(mmWant)}},raReload:()=>{RA.shelf={};RA.game.clear();raInit()},
   // Settings closed without a rescan: pick up what refresh() used to re-read (sound on/off, the volume icon, prompts)
   settingsClosed:()=>{if(cpReturn){const x=cpReturn;cpReturn=null;const g=allShelves.flatMap(s=>s.items||[]).find(y=>y&&y.id===x.id);if(g)setTimeout(()=>pcCoverOpen(g,x.term),350)} /* (beta.9) back from the SteamGridDB key's page: the cover picker again */
     if(!cfgInfo)return;const u=cfgInfo.config.ui;soundOn=u.sound!==false;paintVol();buttonsPref=u.buttons||"auto";applyUiAll();renderHints.sig="";renderHints();updateSkipText();lastInputAt=performance.now();
@@ -5889,6 +5890,9 @@ function gvToggle(){if(!cfgInfo||mode!=="browse")return;cfgInfo.config.ui.view=c
 {const vb=$("viewBtn");if(vb){if(ANDROID)vb.hidden=true;vb.addEventListener("click",()=>{setInput("mouse");gvToggle()})}}
 setInterval(gvTick,90);
 // the faces the generated covers use (bundled in fonts/, linked from index.html) — so covers never bake in fallback fonts
+// (own build) Menu styles (menus.js): handed what they draw from
+try{if(window.BS_MENUS)BS_MENUS({cur,go,play_,isGame,frontUrl,shelfFor,yearOf,PC_SRC,setInput,play,openDetails,thumb,curGame,gvTime,descFor,ANDROID,
+  v:{get cfgInfo(){return cfgInfo},get mode(){return mode},get sel(){return sel},get sysIdx(){return sysIdx},get shelves(){return shelves}}})}catch(e){console.error("menus",e)}
 const ready=document.fonts&&document.fonts.load?Promise.all(["Lilita One","Bungee","Audiowide"].map(f=>document.fonts.load(`40px "${f}"`))):Promise.resolve();
 Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).then(start,start);
 })();
