@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.39', date: '2026-12-25', title: 'Cloud saves for PC games',
+    highlights: [
+      "PC games can back up their saves too: Details → ··· → Save folder, then choose the folder the game saves in",
+      "On another PC, choose that game's save folder there (it can be in a different place) and it gets the same save",
+      "Before the game EmuScape brings the newest save, after it the save goes up; if both PCs changed it asks which to keep",
+      "Sync saves in Details works for these games too"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.38', date: '2026-12-25', title: 'Reports go straight to the developer',
     highlights: [
       "Send report now sends with one click: no browser, no GitHub account needed"

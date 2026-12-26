@@ -235,6 +235,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   reportSend: o => call('report:send', o || {}), reportInfo: () => call('report:info'), onReportOffer: fn => ipcRenderer.on('report:offer', (e, x) => fn(x)), // (own build) Send report
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  gameSaveFolder: (id, clear) => call('game:saveFolder', { id: String(id || ''), clear: !!clear }),
   savesBackups: () => call('saves:backups'), savesRestore: id => call('saves:restore', { id: String(id || '') }),
   savesSyncGame: id => call('saves:syncGame', { id: String(id || '') }), savesGames: () => call('saves:games'),
   savesAnswer: (id, answers) => call('saves:answer', { id, answers }), savesResolve: answers => call('saves:resolve', answers || {}),

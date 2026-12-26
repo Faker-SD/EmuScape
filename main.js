@@ -660,6 +660,7 @@ function onExit(info) {
     const since = (Date.now() - lastLaunch.at) / 60000 + 2;
     setTimeout(() => ra.recent(since).then(list => { if (list.length && alive()) win.webContents.send('ra:unlocks', list); }).catch(e => log('RA recent', e.message)), 4000);
   }
+  if (pcRunId) { if ((runKind === 'app' || runKind === 'watch') && !(info && (info.failedToStart || info.quick))) savesync.afterPc(pcRunId); pcRunId = null; } // (own build) Cloud saves: a PC game's save folder up
   if (lastLaunch && runKind === 'game' && !(info && (info.failedToStart || info.quick))) savesync.afterGame(lastLaunch.systemId, lastLaunch.exe || undefined); // (own build) Cloud saves: this game's saves up, in the background
   lastLaunch = null;
   clearTimeout(coverTimer); coverTimer = null;
@@ -912,6 +913,32 @@ function askSaves(conflicts, when) {
     try { if (win.isMinimized()) win.restore(); win.focus(); } catch {} win.webContents.send('saves:ask', { id, when, conflicts }); });
 }
 handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
+// (own build) Cloud saves for a PC game: its save folder (Details → ··· → Save folder), synced before and after it like an
+// emulator's saves. pcRunId: the PC game running now (its saves go up when it ends)
+let pcRunId = null;
+async function pcSavesBefore(id) {
+  pcRunId = null; if (!id || !savesync.pcPlace(id)) return; pcRunId = id;
+  if (!savesync.enabled()) return;
+  const r = await savesync.beforePc(id);
+  if (r && r.conflicts && r.conflicts.length) { const ans = await askSaves(r.conflicts, 'before'); if (ans) await savesync.resolve(ans).catch(e => log('Cloud saves choice', e.message)); }
+}
+handle('game:saveFolder', async ({ id, clear } = {}) => {
+  id = String(id || ''); if (!/^[a-z0-9]+-[^\\/:*?"<>|]{1,200}$/i.test(id)) throw new Error('Only PC games have a save folder to choose.');
+  const games = { ...(cfg.games || {}) }, cur = { ...(games[id] || {}) };
+  if (clear) { delete cur.saveDir; delete cur.saveKey; delete cur.saveName; }
+  else {
+    const r = await dialog.showOpenDialog(win, { title: 'Where this game keeps its saves', defaultPath: cur.saveDir || undefined, properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true, games: cfg.games };
+    const title = (cur.title || pcTitleOf(id, id)).replace(/[™®©]/g, '');
+    cur.saveDir = r.filePaths[0]; cur.saveName = title.slice(0, 120);
+    cur.saveKey = cur.saveKey || ('pc-' + (title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'game'));
+  }
+  if (Object.keys(cur).length) games[id] = cur; else delete games[id];
+  applyCfg({ ...cfg, games }); log('Cloud saves: save folder', clear ? 'cleared for' : 'set for', id);
+  let sync = null;
+  if (!clear && savesync.enabled()) { sync = await savesync.syncPc(id); if (sync && sync.conflicts && sync.conflicts.length) { const ans = await askSaves(sync.conflicts, 'now'); if (ans) sync = await savesync.resolve(ans); } }
+  return { ok: true, games: cfg.games, dir: cur.saveDir || '', sync };
+});
 // (own build) Sync this game (Details → ··· → Sync saves, Settings → Cloud saves → Sync one game): its ids for finding
 // its save files (Switch title id, PS / PSP serial, GameCube / Wii disc id) and its file name (RetroArch, saves beside it)
 function saveMatchOf(systemId, file) {
@@ -922,6 +949,7 @@ function saveMatchOf(systemId, file) {
   return { tokens: toks, stem };
 }
 handle('saves:syncGame', async ({ id } = {}) => {
+  if (savesync.pcPlace(String(id || ''))) { if (!savesync.enabled()) throw new Error('Turn on Cloud saves first (Settings → Cloud saves).'); const r = await savesync.syncPc(String(id)); return { ...(r || {}), status: savesync.status() }; } // a PC game with a save folder
   const m = /^([a-z0-9-]+):(.+)$/i.exec(String(id || '')), def = m && CONSOLES.find(c => c.id === m[1]);
   if (!def) throw new Error('Only console games have saves EmuScape can sync.');
   if (!savesync.enabled()) throw new Error('Turn on Cloud saves first (Settings → Cloud saves).');
@@ -2099,7 +2127,8 @@ handle('launch:app', async ({ appId, link }) => { coversForGame(); /* (beta.14) 
 });
 // (beta.12) Seamless play on: the Steam game is watched (main/seamless.js: the loading cover, Home menu, playtime and the
 // return to the shelf); off: handed to Steam as before
-handle('launch:steam', ({ appid }) => { coversForGame(); /* (beta.14) */
+handle('launch:steam', async ({ appid }) => { coversForGame(); /* (beta.14) */
+  await pcSavesBefore('steam-' + appid); // (own build) Cloud saves: a save folder picked for this game (one outside Steam Cloud)
   // (beta.12, Linux) watched there too (main/gamewatch.js reads /proc): playtime, the shelf hidden while it runs and back
   // after, and the View + Menu hold closes it
   if (linux.isLinux && /^\d{1,10}$/.test(String(appid))) { const r = seamless.launchWatched({ kind: 'steam', id: 'steam-' + appid, appid: String(appid), dir: gamewatch.steamInstallDir([steamMain, cfg.steam.path], appid), title: pcTitleOf('steam-' + appid, 'Steam game'), systemName: 'Steam', start: () => launcher.launchSteam(appid) });
@@ -2114,6 +2143,7 @@ const STORE_NAME = { epic: 'Epic Games', ubisoft: 'Ubisoft', ea: 'EA', xbox: 'Xb
 // added by hand start their own program in its own folder (recomps read their files from there), with the Home menu and
 // the quit buttons like any app
 handle('launch:pc', async ({ id }) => { coversForGame(); /* (beta.14) */
+  await pcSavesBefore(id); // (own build) Cloud saves: a PC game with a save folder gets its newer saves first
   // (own build) Details → Program: the program you picked, started from its own folder like a custom game (Steam's too)
   const ovx = exeOverride(id); if (ovx) { const t = pcTitleOf(id, 'Game'); busyCheck();
     launching = true; try { await taskbarHide(); } finally { launching = false; }

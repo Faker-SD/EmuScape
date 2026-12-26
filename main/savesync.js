@@ -157,7 +157,7 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}, only = n
   const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])].filter(pick);
   for (const rel of all) { const L = local[rel], R = remote[rel], B = base[rel];
     if (L && R && !same(L, R) && !same(L, B) && !same(R, B)) { const g = places.groupOf(place, rel), id = place.key + '|' + g;
-      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: nameFor(place.key, g) ? nameFor(place.key, g) + regionOf(place.key, g) : niceName(place.key, g), local: 0, cloud: 0, dev: '', at: Date.now() };
+      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: place.one ? place.label : nameFor(place.key, g) ? nameFor(place.key, g) + regionOf(place.key, g) : niceName(place.key, g), local: 0, cloud: 0, dev: '', at: Date.now() };
       c.local = Math.max(c.local, L.m); c.cloud = Math.max(c.cloud, R.m); c.dev = R.dev || c.dev; clash.set(id, c); } }
   const used = new Set();
   // what to do with each file, decided first (so the progress can say "340 / 1200")
@@ -222,8 +222,11 @@ function placesFor(systemId, exe) {
   let e = exe || sc.emulator; try { e = e ? emuPath(e) : e; } catch {}
   return places.places(e, systemId, sc.romDirs || []);
 }
+// (own build) a PC game's save folder (Details → Save folder): one place of its own, named the same on every PC (saveKey)
+function pcPlace(id) { const g = (getCfg().games || {})[id]; return g && g.saveDir && g.saveKey ? { key: g.saveKey, label: g.saveName || g.saveKey.slice(3), root: g.saveDir, rules: ['**'], one: true, depth: 8 } : null; }
+function pcPlaces() { return Object.keys(getCfg().games || {}).map(pcPlace).filter(Boolean); }
 function allPlaces() {
-  const seen = new Set(), out = [], sys = getCfg().systems || {};
+  const seen = new Set(), out = [...pcPlaces()], sys = getCfg().systems || {};
   for (const [id, sc] of Object.entries(sys)) { if (!sc || sc.enabled === false || (!sc.emulator && !(sc.romDirs || []).length)) continue;
     let exe = sc.emulator; try { exe = exe ? emuPath(exe) : exe; } catch {}
     for (const p of places.places(exe, id, sc.romDirs || [])) { const k = p.key + '|' + p.root.toLowerCase(); if (seen.has(k)) continue; seen.add(k); out.push(p); } }
@@ -250,6 +253,11 @@ async function runOn(list, dir, why, ms, only = null) {
 const beforeGame = (systemId, exe) => enabled() && savesCfg().auto !== false ? runOn(placesFor(systemId, exe), 'pull', 'before the game', 25000).catch(e => log('Cloud saves before game', e.message)) : Promise.resolve(null);
 const afterGame = (systemId, exe) => { if (enabled() && savesCfg().auto !== false) setTimeout(() => runOn(placesFor(systemId, exe), 'push', 'after the game').catch(e => log('Cloud saves after game', e.message)), 2500); };
 const syncAll = () => runOn(allPlaces(), 'both', 'Sync now');
+// a PC game with a save folder: before it starts (newer saves down, 25 s at most), after it (its saves up), or on its own
+const pcList = id => { const p = pcPlace(id); return p ? [p] : []; };
+const beforePc = id => enabled() && savesCfg().auto !== false && pcList(id).length ? runOn(pcList(id), 'both', 'before the game', 25000).catch(e => log('Cloud saves before game', e.message)) : Promise.resolve(null);
+const afterPc = id => { if (enabled() && savesCfg().auto !== false && pcList(id).length) setTimeout(() => runOn(pcList(id), 'push', 'after the game').catch(e => log('Cloud saves after game', e.message)), 2500); };
+const syncPc = id => pcList(id).length ? runOn(pcList(id), 'both', 'this game') : Promise.resolve({ up: 0, down: 0, conflicts: [], none: true });
 // (own build) Sync this game: only the save files of one game, found by its ids (a Switch / PS title id, a disc id) or its
 // file name (RetroArch, saves next to the game); an emulator whose saves can't be told apart per game (one memory card for
 // every game…) has all its saves synced instead, and the answer says so (whole: true)
@@ -310,4 +318,4 @@ function status() {
     places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups'), conflicts: conflicts() };
 }
 
-module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, syncGame, conflicts, resolve, backups, restore, _test: { syncPlace, folder, loadState } };
+module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, beforePc, afterPc, syncPc, pcPlace, syncAll, syncGame, conflicts, resolve, backups, restore, _test: { syncPlace, folder, loadState } };

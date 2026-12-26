@@ -143,6 +143,7 @@ async function scan(place) {
 // a place's leading folders (grp), else the file's own name without its endings ("Mario.srm", "Mario.state2" → "Mario")
 const SIMPLE_GRP = { ppsspp: 2, rpcs3: 2, shadps4: 2, vita3k: 3 };
 function groupOf(place, rel) {
+  if (place.one) return 'save'; // (own build) a PC game's save folder: the whole folder is that one game's save
   const segs = rel.split('/'); let n = typeof place.grp === 'function' ? place.grp(rel) : place.grp;
   if (n === undefined) n = SIMPLE_GRP[place.key] || 0;
   if (place.key === 'xenia') { const i = segs.indexOf('00000001'); if (i >= 0) n = Math.min(segs.length - 1, i + 2); }
