@@ -40,7 +40,8 @@ contextBridge.exposeInMainWorld('boxshelf', {
   cachedLibrary: () => call('library:cached'),
   homeMeta: meta => ipcRenderer.send('home:meta', meta),
   pick: opts => call('dialog:pick', opts),
-  launchGame: (systemId, file, emulator) => call('launch:game', { systemId, file, emulator }),
+  launchGame: (systemId, file, emulator, resume) => call('launch:game', { systemId, file, emulator, resume }),
+  stateAuto: (systemId, file) => call('state:auto', { systemId, file }),
   customThemes: () => call('customThemes:list'), // (1.76) picture themes: Custom themes\<name>\
   customThemeCreate: (file, name) => call('customThemes:create', { file, name }),
   customThemesOpen: () => call('customThemes:open'),
@@ -235,6 +236,13 @@ contextBridge.exposeInMainWorld('boxshelf', {
   reportSend: o => call('report:send', o || {}), reportInfo: () => call('report:info'), onReportOffer: fn => ipcRenderer.on('report:offer', (e, x) => fn(x)), // (own build) Send report
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  gfxInfo: () => call('gfx:info'),
+  gfxApply: tier => call('gfx:apply', { tier: String(tier || '') }),
+  gfxPcGame: title => call('gfx:pcGame', { title: String(title || '') }),
+  audioList: () => call('audio:list'),
+  emuUpdateNow: () => call('emu:updateNow'),
+  onEmuUpdated: fn => ipcRenderer.on('emu:updated', (e, s) => fn(s)),
+  steamControllerConfig: appid => call('steam:controllerConfig', { appid: String(appid || '') }),
   ds4Status: () => call('ds4:status'),
   ds4Install: () => call('ds4:install'),
   ds4Open: () => call('ds4:open'),

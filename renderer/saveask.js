@@ -41,6 +41,13 @@
       const el = document.createElement('div'); el.id = 'bsSaveAsk'; el.setAttribute('role', 'dialog'); document.body.append(el);
       const draw = () => {
         const c = list[i], localNewer = (c.local || 0) > (c.cloud || 0);
+        // (own build) the same window for another two-way question (BS_SAVEASK.choice): its own words, answers 'a' / 'b'
+        if (c.custom) { const o = c.custom;
+          el.innerHTML = `<div class="sa-box"><div class="sa-kick">${esc(o.kick || '')}</div><h2>${esc(o.title || '')}</h2><div class="sa-sub">${esc(o.sub || '')}</div>
+            <div class="sa-opts">${['a', 'b'].map((v, k) => `<button type="button" class="sa-opt ${pick === k ? 'on' : ''}" data-v="${v}"><div class="sa-ic">${esc(o[v].ic || '')}</div><div class="sa-t">${esc(o[v].t || '')}</div><div class="sa-w">${esc(o[v].w || '')}</div></button>`).join('')}</div>
+            ${o.note ? `<div class="sa-note">${esc(o.note)}</div>` : ''}<div class="sa-foot"><span></span><span class="sa-n">← → choose · Enter / A</span></div></div>`;
+          el.querySelectorAll('.sa-opt').forEach((b, k) => { b.onmouseenter = () => { if (pick !== k) { pick = k; mark(); } }; b.onclick = () => choose(b.dataset.v); });
+          return; }
         el.innerHTML = `<div class="sa-box"><div class="sa-kick">Cloud saves · two different saves</div>
           <h2>${esc(c.name || 'A game')}</h2><div class="sa-sub">${esc(c.label || '')} · this PC and your cloud have different saves of this game. Which one do you want to keep playing?</div>
           <div class="sa-opts">
@@ -56,7 +63,7 @@
       const choose = v => { if (v) answers[list[i].id] = v; i++; pick = 0; if (i >= list.length) finish(); else draw(); };
       const key = e => {
         if (e.key === 'ArrowLeft' || e.key === 'ArrowRight' || e.key === 'Tab') { pick = pick ? 0 : 1; mark(); }
-        else if (e.key === 'Enter' || e.key === ' ') choose(pick ? 'cloud' : 'local');
+        else if (e.key === 'Enter' || e.key === ' ') choose(list[i].custom ? (pick ? 'b' : 'a') : pick ? 'cloud' : 'local');
         else if (e.key === 'Escape' || e.key === 'Backspace') choose(null);
         else return;
         e.preventDefault(); e.stopPropagation();
@@ -69,7 +76,7 @@
         if (dir && (dir !== held || t - heldAt > 380)) { pick = dir < 0 ? 0 : 1; mark(); heldAt = t; }
         held = dir;
         const edge = k => b(k) && !prev[k];
-        if (edge(0)) choose(pick ? 'cloud' : 'local'); else if (edge(1)) choose(null);
+        if (edge(0)) choose(list[i] && list[i].custom ? (pick ? 'b' : 'a') : pick ? 'cloud' : 'local'); else if (edge(1)) choose(null);
         prev = { 0: b(0), 1: b(1) }; return true;
       };
       const finish = quiet => { removeEventListener('keydown', key, true); if (window.BS_MODAL === pad) window.BS_MODAL = before; try { el.remove(); } catch {} cur = null; if (!quiet) resolve(Object.keys(answers).length ? answers : null); else resolve(null); };
@@ -81,5 +88,7 @@
       draw();
     });
   }
-  window.BS_SAVEASK = { open, isOpen: () => !!cur };
+  // (own build) choice({ kick, title, sub, a: { ic, t, w }, b: { ic, t, w }, note }) → Promise of 'a' | 'b' | null (B / Esc)
+  const choice = o => open([{ id: 'q', custom: o }]).then(r => (r && r.q) || null);
+  window.BS_SAVEASK = { open, choice, isOpen: () => !!cur };
 })();

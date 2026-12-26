@@ -569,10 +569,12 @@ function regroup(S){
       rows.push(H("Video previews"),...all("previews","Play previews","Start a preview after","Play previews with sound"),
         M("Previews by console","pv-cons","Which games have a video, console trailer clips, and folders of your own videos.",pv.lead,pvMore,{keys:"video preview trailer clips console folder steam",ns:true,when:()=>gp("ui.previews")!=="off"}));
       rest("previews").forEach(r=>MORE["pv-cons"].rows.push(r))}
+    if(api.gfxInfo&&(window.bsPlatform&&bsPlatform.os||"windows")==="windows")rows.push(H("Graphics for this PC"),{t:"dyn",fn:gfxRows}); /* (own build) */
     const mo=more("display",[take("display","24-hour clock"),take("display","Screen & TV"),...rest("display"),...rest("perf")]);
     out.push({g:"",id:"display",name:"Look",ic:"display",alias:["perf","performance","previews","videos","trailers"],lead:"How EmuScape looks and moves: theme, size, clock, effects and video previews.",rows:[...rows,mo].filter(Boolean)})}
   // ---- Sound ----
   {const rows=all("sound","Interface sounds","Volume","Sound","Sound per console","Custom sounds","Menu music","Music volume","Music per console","Next song");
+    if(api.audioList&&(window.bsPlatform&&bsPlatform.os||"windows")==="windows")rows.push(H("Games"),{t:"dyn",fn:audioRows}); /* (own build) game sound on a chosen output */
     const mo=more("sound",[...all("sound","Boot sound","Boot screen length","Output device","Room tone & songs"),...rest("sound")]);
     out.push({g:"",id:"sound",name:"Sound",ic:"sound",lead:"Interface sounds, menu music and songs.",rows:[...rows,mo].filter(Boolean)})} /* (beta.14: plain rows again; the drawn Sound page is gone) */
   // ---- Box art & media ----
@@ -589,7 +591,9 @@ function regroup(S){
       M("Emulator setup","pad-emusetup","Your controller, the Home menu's hotkeys and a BIOS folder set up in each emulator, all at once.","EmuScape sets each emulator up the way the shelf works best: your controller as player 1, the Home menu's hotkeys, one BIOS folder. Everything is backed up first; each console's own page has Undo.",[{t:"dyn",fn:emuAllRows}],
         {keys:"emulator setup set up configure controller pad mapping hotkeys bios automatic easy",ns:true,when:()=>!!api.emuSetupStatus,sub:()=>emuAllSub()}),
       M("Emulator controls","pad-emuctl","Open each emulator to change its own controls, and swap A/B in the Switch emulators.","Each emulator keeps its own controls. Open one here, change them inside it and close it: you come back to EmuScape. The Switch emulators can also have A/B and X/Y swapped in one press.",emuCtlRows(),{keys:"emulator controls input mapping buttons remap edit swap a b",ns:true}),
-      ...all("pad","Emulators use the controller you have on"),dynOf("pad",0), /* (own build) on the page: the controller follow switch and DS4Windows for PC games outside Steam */
+      ...all("pad","Emulators use the controller you have on"),dynOf("pad",0),
+      ...((window.bsPlatform&&bsPlatform.os||"windows")==="windows"?[T("Warn when the controller's battery is low","ui.battWarn",true,"A Windows notice over the game at 15 % and at 5 % (PlayStation controllers).",{keys:"battery low controller dualsense warning"})]:[]),
+      T("Save where you left off","ui.autoState",true,"Quitting a game (Home menu → Quit, or the quit combo) saves a state first, in the emulator's last slot. Next time, EmuScape asks if you want to continue from there.",{keys:"save state quit continue resume where left off"}), /* (own build) on the page: the controller follow switch and DS4Windows for PC games outside Steam */
       H("Leaving a game"),...all("pad","Quit combo","Buttons to hold","Home menu","Home menu keeps the controller")];
     const mo=more("pad",[...all("pad","Scroll speed","Wii remote","Home menu layout"),...rest("pad")]);
     if(ph)rows.push(H(""),M("Phone companion","pad-phone","Your phone as a remote and keyboard: browse, start a game, read its manual.",ph.lead,whole("phone"),{ns:true,keys:"phone mobile remote companion qr pair wifi app",dot:ph.dot}));
@@ -609,6 +613,11 @@ function regroup(S){
   {const rows=[dynOf("sys",0),...all("sys",r=>r.t==="toggle"&&/^Start EmuScape/.test(r.label||""),"Use EmuScape as the Home screen","Exit to the device's home screen"),
       M("Kid mode","sys-kid","A PIN for Settings, and only the shelves you choose.","Kid mode keeps Settings, hiding, renaming, box art and Exit behind a PIN, and shows only the shelves you tick. Playing, Details, manuals and the museum work as usual.",[{t:"dyn",fn:kidRows}],
         {ns:true,keys:"kid mode child children parental lock pin guest family",btn:()=>{const k=cfg.ui&&cfg.ui.kid;return k&&k.on?"On":"Off"}}),
+      ...((window.bsPlatform&&bsPlatform.os||"windows")==="windows"?[H("While you play"), /* (own build) */
+        T("Keep the PC awake during games","ui.keepAwake",true,"With a controller Windows thinks nobody's there: it dimmed the screen and went to sleep mid-game. While a game runs, it stays awake.",{keys:"sleep awake screen off dim game"}),
+        T("High performance while playing","ui.gamePower",true,"Windows' High performance power plan while a game runs, and your usual plan back when it ends.",{keys:"power plan performance battery game mode"}),
+        T("Keep emulators up to date","ui.emuAutoUpdate",true,"Once a day, when no game is running, the emulators EmuScape downloaded get their newest version (their settings and saves stay). Emulators you installed some other way are left alone.",{keys:"update emulators automatic newest version"}),
+        A("Update emulators now",()=>UPD.busy?"Checking…":"Check","The ones EmuScape downloaded.",async()=>{if(UPD.busy)return;UPD.busy=true;render();try{const r=await api.emuUpdateNow();toast(r.done&&r.done.length?"Updated: "+r.done.join(", "):"Your emulators are up to date")}catch(e){toast(errMsg(e))}finally{UPD.busy=false;render()}},{ns:true,keys:"update emulators now"})]:[]),
       H("Updates"),...all("sys","Check for updates","Look for updates when EmuScape starts","What's new","Undo the update's settings changes"),
       H("Help"),...all("sys","Report a problem","Report a bug online","Smoothness test"),
       H("Your settings"),...all("sys","Back up settings","Include keys and passwords","Restore settings")];
@@ -1264,7 +1273,21 @@ function ds4Rows(){const R=[];if(!api.ds4Status)return R;
   const stepTxt=()=>{const x=DS.step;if(!x)return"Getting it…";return x.phase==="downloading"?`Downloading ${x.pct>=0?x.pct+"%":"…"}`:x.phase==="unpacking"?"Unpacking…":"Finding it…"};
   if(!st.installed)R.push(A("PlayStation / Nintendo pad in PC games outside Steam",()=>DS.busy?stepTxt():"Get DS4Windows","Games opened with their own program (not through Steam) often understand only Xbox controllers. DS4Windows (free) shows your DualSense or Switch Pro to them as an Xbox controller; EmuScape opens it for those games and closes it after. The first time, DS4Windows offers to install its driver: say yes.",async()=>{if(DS.busy)return;DS.busy=true;DS.step=null;render();try{const r=await api.ds4Install();DS.st=r.status;toast("DS4Windows is ready: install its driver (ViGEmBus) in the window it opened")}catch(e){toast(errMsg(e))}finally{DS.busy=false;render()}},{keys:"ds4windows dualsense ps5 ps4 switch pro xbox controller pc game steam input red dead"}));
   else{R.push(T("Open DS4Windows for PC games outside Steam","ui.ds4Auto",true,"Before a PC game opened with its own program, with a PlayStation or Nintendo pad on, EmuScape opens DS4Windows (your pad shows as an Xbox controller) and closes it when the game ends.",{keys:"ds4windows dualsense ps5 ps4 switch pro xbox controller pc game steam input"}));
+    R.push(C("Buttons in those games","ui.ds4Type",[["auto","Automatic, by game"],["ps","Always PlayStation"],["xbox","Always Xbox"]],"auto","Automatic: a game that shows PlayStation buttons (PCGamingWiki says so) gets your pad as a PS4 controller, the rest as an Xbox controller, which every PC game understands.",{keys:"ds4windows playstation xbox buttons prompts dualshock"}));
     R.push(A("DS4Windows"+(st.version?" "+st.version:""),"Open","Its settings, profiles and driver (ViGEmBus).",()=>api.ds4Open().catch(e=>toast(errMsg(e))),{ns:true,keys:"ds4windows open"}))}
+  return R}
+// (own build) Graphics for this PC: the graphics card, its tier and each emulator's resolution set to match (main/gfxpreset.js)
+const GFX={info:null,asked:false,busy:false};const UPD={busy:false};const AUD={list:null,cur:"",asked:false};
+const GFX_T={light:"Light",balanced:"Balanced",sharp:"Sharp"};
+function gfxRows(){const R=[];if(!GFX.asked){GFX.asked=true;api.gfxInfo().then(x=>{GFX.info=x;render()}).catch(()=>{})}
+  const i=GFX.info,chosen=gp("ui.gfxTier");
+  R.push(A(i?(i.gpu||"Graphics card not found"):"Looking at your graphics card…",i?GFX_T[i.tier]+" suggested":"",i?"EmuScape sets each emulator's resolution for this card: Light keeps games smooth on built-in or older graphics, Balanced is about 1080p, Sharp 1440p–4K on strong cards.":"",()=>{},{ns:true,keys:"graphics card gpu nvidia amd intel"}));
+  for(const t of ["light","balanced","sharp"])R.push(A(GFX_T[t]+(i&&i.tier===t?" (suggested for your card)":""),()=>GFX.busy?"…":gp("ui.gfxTier")===t?"In use ✓":"Use",t==="light"?"The console's own resolution or a little above: smooth on any PC.":t==="balanced"?"About 1080p: sharp and smooth on mid cards (RTX 2060 / 3060, RX 6600…).":"1440p–4K: for strong cards (RTX 3080, 40 / 50 series, RX 6800 / 7800 and up). The Switch emulators get a bit less: they're the heaviest.",async()=>{if(GFX.busy)return;GFX.busy=true;render();try{const r=await api.gfxApply(t);sp("ui.gfxTier",r.tier);scheduleSave();toast(r.done.length?`${GFX_T[r.tier]} set in ${[...new Set(r.done.map(x=>x.emulator))].join(", ")}`:"None of your emulators could be set (Dolphin, PCSX2, PPSSPP, DuckStation, Azahar, RPCS3 and the Switch emulators can)")}catch(e){toast(errMsg(e))}finally{GFX.busy=false;render()}},{ns:true,keys:"graphics resolution quality light balanced sharp"}));
+  return R}
+// (own build) Game sound on: while a game runs, Windows' sound goes to this output, and back after (main/audioswitch.js)
+function audioRows(){const R=[];if(!AUD.asked){AUD.asked=true;api.audioList().then(x=>{AUD.list=x.list||[];AUD.cur=x.current||"";render()}).catch(()=>{AUD.list=[]})}
+  const L=AUD.list;if(!L)return R;
+  R.push({t:"choice",label:"Game sound on",info:"While a game runs, Windows' sound goes to this output (the TV, your headphones…), and back to the usual one when it ends.",opts:()=>[["","Same as Windows"],...L.map(d=>[d.id,d.name])],...bindv("ui.gameAudio",""),keys:"audio sound output speakers headphones tv hdmi game"});
   return R}
 async function svOneGame(g){if(SV.gameBusy)return;SV.gameBusy=g.id;render();
   try{let r=await api.savesSyncGame(g.id);

@@ -66,6 +66,10 @@ const wiimote = require('./main/wiimote'); // the Wii remote on the shelf (throu
 const padsense = require('./main/padsense'); // which real controllers are plugged in (button prompts)
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
+const gfxpreset = require('./main/gfxpreset'); // (own build) best graphics for this PC
+const audioswitch = require('./main/audioswitch'); // (own build) game sound on a chosen output
+const emuupdates = require('./main/emuupdates'); // (own build) emulators kept up to date
+const gamemode = require('./main/gamemode'); // (own build) while a game runs: awake, High performance, battery warning
 const ds4helper = require('./main/ds4helper'); // (own build) PlayStation / Nintendo pads in PC games outside Steam
 const padfollow = require('./main/padfollow'); // (own build) Dolphin's player 1 follows the controller plugged in
 const savefinder = require('./main/savefinder'); // (own build) where a PC game keeps its saves (Cloud saves)
@@ -624,6 +628,8 @@ function coverWhileStarting(seconds) {
 }
 
 function watchPad(opts) {
+  gamemode.begin(); // (own build) the PC awake and on High performance while the game runs
+  if (cfg.ui.gameAudio) audioswitch.begin(cfg.ui.gameAudio); // (own build) game sound on the chosen output
   opts = opts || {}; lastPadOpts = opts;
   // (the helper keeps EmuScape's see-through window below the running game: above it, the taskbar showed over the game)
   try { if (alive()) { const b = win.getNativeWindowHandle(); padwatch.setSelf(b.length >= 8 ? b.readBigUInt64LE(0).toString() : String(b.readUInt32LE(0))); } } catch {}
@@ -631,7 +637,7 @@ function watchPad(opts) {
   if (cfg.ui.quitCombo === false && !(opts.mouse || opts.fullscreenKey || home)) return;
   // with the quit combo turned off, use a mask no pad can press so only the other duties remain
   const combo = cfg.ui.quitCombo === false ? null : (cfg.ui.quitComboKeys || 'l3+r3');
-  padwatch.start(combo || 'none', 900, () => { log('Quit combo: closing', launcher.isRunning() ? 'emulator' : 'nothing'); if (launcher.isRunning()) coverForQuit(); closeGame(); },
+  padwatch.start(combo || 'none', 900, async () => { log('Quit combo: closing', launcher.isRunning() ? 'emulator' : 'nothing'); if (launcher.isRunning()) { await saveOnQuit(); coverForQuit(); } closeGame(); },
     { ...opts, home, nin: true, taskbarHidden: tbHidden, onWindow: opts.appPid ? onGameWindow : undefined, cmdFile: path.join(app.getPath('temp'), `boxshelf-pad-${process.pid}.txt`), onHome: kind => { homemenu.setMeta({ glyphs: kind || shelfGlyphs }); /* the menu shows the buttons of the pad that opened it (an XInput pad: the shelf's last prompts) */ Promise.resolve(homemenu.open()).catch(e => log('home menu', e && e.message)); }, onButton: (b, d) => homemenu.button(b, d), isMenuOpen: () => homemenu.isOpen(), onFullscreen: opts.appPid ? liftCover : undefined,
       keepUp: () => launcher.isRunning() && !quitCover }); // (beta.10: a helper that dies mid-game is started again, not during a Quit)
 }
@@ -646,6 +652,7 @@ function flatpakFix(l) {
   return `flatpak override --user --filesystem='${top.replace(/'/g, "'\\''")}' ${m[1]}`; // (quoted: a drive's name can have spaces)
 }
 function onExit(info) {
+  gamemode.end(); audioswitch.end(); // (own build)
   linuxpad.end(); // (beta.9: the Linux pad watcher only runs during a game)
   markEvent('game exited'); seamless.mark('game ended'); clearQuitCover(); wiimote.resume(); // (the Wii remote back to the shelf, after Dolphin had it)
   taskbarHide(); // (beta.14) a game that ended by itself (no quit cover): hidden before the fullscreen shelf comes back, as before
@@ -809,7 +816,7 @@ try { if (fs.existsSync(tbMark())) { fs.unlinkSync(tbMark()); padwatch.taskbar(t
 customThemes.init({ root: path.join(paths.appRoot(), 'Custom themes'), cache: path.join(app.getPath('userData'), 'custom-theme-cache'), nativeImage, systems: CONSOLES.map(c => c.id).concat('home', 'media'), log });
 homemenu.init({ padwatch, log, getWin: () => (alive() ? win : null), getUi: () => cfg.ui, getSound: () => ({ enabled: cfg.ui.sound !== false, theme: cfg.ui.soundTheme || 'aero', volume: cfg.ui.volume == null ? .7 : cfg.ui.volume, boot: cfg.ui.bootSound || 'chime' }),
   // quit the game; with a power action, run it once the emulator has really exited (onExit)
-  onQuit: then => { log('Home menu: quit'); pendingPower = then ? { kind: then, at: Date.now() } : null; coverForQuit(); closeGame(); },
+  onQuit: async then => { log('Home menu: quit'); pendingPower = then ? { kind: then, at: Date.now() } : null; await saveOnQuit(); coverForQuit(); closeGame(); },
   onPower: kind => powerAction(kind),
   onShelf: action => {
     // power actions: hand the shelf back first, so after waking (or a cancelled shutdown) it takes input again
@@ -831,6 +838,9 @@ launcher.setEventHook(what => seamless.mark(what)); // (the launch timeline: whe
 // Sleep / Restart / Shut down the PC from the couch
 let pendingPower = null, lastPadOpts = null, runKind = null;
 // Media apps close at once (and some only hide to the tray): force them sooner than emulators, which may be saving
+// (own build) a state saved before an emulator game is closed (main/homemenu.js autoSave), when the game is ready and has
+// save keys; at most 2 s so quitting never hangs
+async function saveOnQuit() { if (runKind !== 'game' || cfg.ui.autoState === false) return; try { await Promise.race([homemenu.autoSave(), new Promise(r => setTimeout(r, 2000))]); } catch (e) { log('save on quit', e.message); } }
 function closeGame() { return launcher.closeRunning(runKind === 'app' ? 2500 : 8000, pid => log('Quit: had to force-close', pid)); }
 // Interface size for TVs across the room (Settings → Display): the whole page is zoomed, layout scales with it
 // The page is laid out for a 1080-tall screen. On a taller one (1440p, or a 4K TV at 100 % Windows scaling) everything
@@ -919,8 +929,19 @@ function askSaves(conflicts, when) {
 }
 handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
 // (own build) DS4Windows around a PC game started with its own program (main/ds4helper.js)
-async function ds4Before() { if (process.platform !== 'win32') return; try { const pads = await Promise.race([padsense.list(), new Promise(r => setTimeout(() => r(null), 2500))]); await ds4helper.before(cfg, pads || []); } catch (e) { log('DS4Windows failed', e.message); } }
+async function ds4Before(id) { if (process.platform !== 'win32') return; try { const pads = await Promise.race([padsense.list(), new Promise(r => setTimeout(() => r(null), 2500))]); let g = {}; try { g = id ? pcInfoOf(id) : {}; } catch {} await ds4helper.before(cfg, pads || [], g); } catch (e) { log('DS4Windows failed', e.message); } }
 handle('ds4:status', () => ds4helper.status(cfg));
+handle('gfx:info', () => gfxpreset.info());
+handle('gfx:apply', async ({ tier } = {}) => { const r = await gfxpreset.apply(cfg.systems, String(tier || '')); applyCfg({ ...cfg, ui: { ...cfg.ui, gfxTier: r.tier } }); return r; });
+// a PC game's best settings: the card maker's app when it's there (it sets each game for the card), else a guide
+handle('gfx:pcGame', async ({ title } = {}) => {
+  const app_ = gfxpreset.vendorApp(); if (app_) { const p = spawn(app_, [], { detached: true, stdio: 'ignore' }); p.on('error', e => log('gfx app', e.message)); p.unref(); return { opened: path.basename(app_, '.exe') }; }
+  const { gpu } = await gfxpreset.info(); const q = `${String(title || '').slice(0, 120)} best graphics settings ${gpu}`.trim();
+  await shell.openExternal('https://www.google.com/search?q=' + encodeURIComponent(q)); return { opened: 'guide', gpu };
+});
+handle('audio:list', async () => ({ list: await audioswitch.list(), current: await audioswitch.current().catch(() => '') }));
+handle('emu:updateNow', async () => ({ done: (await emuupdates.run(true)) || [] }));
+handle('steam:controllerConfig', ({ appid }) => { if (!/^\d{1,10}$/.test(String(appid))) throw new Error('Not a Steam game.'); return shell.openExternal('steam://controllerconfig/' + appid); });
 handle('ds4:install', async () => { const r = await ds4helper.install(s => { try { win && win.webContents.send('ds4:step', s); } catch {} }); return { ...r, status: ds4helper.status(cfg) }; });
 handle('ds4:open', () => { ds4helper.open(false); return true; });
 // (own build) Dolphin's player 1 follows the controller plugged in (main/padfollow.js): before a GameCube / Wii game, and
@@ -1177,7 +1198,7 @@ ipcMain.on('home:meta', (e, m) => { if (!m || typeof m !== 'object') return; con
   homemenu.setMeta({ title: str(m.title), cover: str(m.cover), accent: /^#[0-9a-f]{3,8}$/i.test(m.accent || '') ? m.accent : undefined, glyphs: glyphsOf(m.glyphs), layout: cfg.ui.homeLayout === 'center' ? 'center' : 'side' }); });
 emucfg.init(log);
 modelfind.init(log);
-app.on('will-quit', () => { try { config.flush(); } catch {} }); // (beta.9: settings still waiting to be written go to disk now)
+app.on('will-quit', () => { try { gamemode.end(); } catch {} /* (own build) the power plan back before EmuScape closes */ try { config.flush(); } catch {} }); // (beta.9: settings still waiting to be written go to disk now)
 app.on('before-quit', () => { if (tbHidden) { tbHidden = false; padwatch.stop(); padwatch.taskbarSync(true); try { fs.unlinkSync(tbMark()); } catch {} log('Taskbar back (EmuScape quitting)'); } /* (beta.6) */ clearTimeout(scaleT); historyEnd(); companion.stop().catch(() => {}); /* the phone companion's server and its connections */ padwatch.stop(); wiimote.stop(); homemenu.end(); modelfind.stop(); clearQuitCover(); clearTimeout(focusOnlyT); if (coverTimer) { clearInterval(coverTimer.keep); clearTimeout(coverTimer); coverTimer = null; }
   romWatchers.forEach(w => { try { w.close(); } catch {} }); romWatchers = []; clearTimeout(romWatchT); clearTimeout(iconLateT); Object.values(retestT).forEach(clearTimeout); if (moving) clearTimeout(moving.t); });
 function handle(name, fn) {
@@ -1929,7 +1950,14 @@ handle('game:setRom', async ({ id, rom }) => {
   if (Object.keys(o).length) games[id] = o; else delete games[id];
   applyCfg({ ...cfg, games }); log('Choose ROM:', id, '→', o.rom || 'the shelf\'s pick'); return { ok: true, games: cfg.games };
 });
-handle('launch:game', async ({ systemId, file, emulator }) => {
+// (own build) a state saved when this game was last quit (Continue where you left off): when, or null
+handle('state:auto', ({ systemId, file } = {}) => {
+  if (cfg.ui.autoState === false || cfg.ui.homeMenu === false) return null; const sc = (cfg.systems || {})[systemId] || {};
+  if (!homemenu.autoKeys(homemenu.hotkeysFor(systemId, sc.emulator || '', sc.hotkeys))) return null;
+  const a = homemenu.autoFor({ systemId, file }); return a && Date.now() - a.at < 90 * 864e5 ? { at: a.at } : null;
+});
+handle('launch:game', async ({ systemId, file, emulator, resume }) => {
+  if (resume === true) homemenu.wantAutoLoad(true); else { homemenu.wantAutoLoad(false); if (resume === false) homemenu.autoForget({ systemId, file }); }
   let { sc } = gameFile(systemId, file);
   // Switch 2: the build chosen at Play (only one of the listed builds), remembered as this game's first offer next time
   if (systemId === 'sw2' && emulator) {
@@ -2226,7 +2254,7 @@ const STORE_NAME = { epic: 'Epic Games', ubisoft: 'Ubisoft', ea: 'EA', xbox: 'Xb
 handle('launch:pc', async ({ id }) => { coversForGame(); /* (beta.14) */
   await pcSavesBefore(id); // (own build) Cloud saves: a PC game with a save folder gets its newer saves first
   // (own build) Details → Program: the program you picked, started from its own folder like a custom game (Steam's too)
-  const ovx = exeOverride(id); if (ovx) { const t = pcTitleOf(id, 'Game'); busyCheck(); await ds4Before(); // (own build) a PlayStation / Nintendo pad shown to the game as an Xbox one
+  const ovx = exeOverride(id); if (ovx) { const t = pcTitleOf(id, 'Game'); busyCheck(); await ds4Before(id); // (own build) a PlayStation / Nintendo pad shown to the game as an Xbox one
     launching = true; try { await taskbarHide(); } finally { launching = false; }
     let r; try { r = launcher.launchApp(ovx, onExit, launcher.buildArgs('', '')); } catch (e) { taskbarShow('the game did not start'); throw e; } runKind = 'app'; pendingPower = null; launcher.setRunningName(t); log('PC launch (its own program):', t, ovx);
     if (cfg.ui.homeMenu !== false) homemenu.begin({ systemId: 'pc', exe: ovx, systemName: 'PC', title: t, hotkeys: {} });
@@ -2244,7 +2272,7 @@ handle('launch:pc', async ({ id }) => { coversForGame(); /* (beta.14) */
   if (!paths.isFile(g.exe)) throw new Error(`${g.title} isn't at ${g.exe} any more. ${g.source === 'quiver' ? 'Check it in Quiver Launcher.' : g.source === 'gog' ? 'Check it in GOG Galaxy.' : 'Remove it in Settings → Custom games and add it again.'}`);
   busyCheck();
   launching = true; try { await taskbarHide(); } finally { launching = false; } // (beta.6)
-  await ds4Before(); // (own build) DS4Windows for a PlayStation / Nintendo pad
+  await ds4Before(id); // (own build) DS4Windows for a PlayStation / Nintendo pad
   let r; try { r = launcher.launchApp(g.exe, onExit, launcher.buildArgs(g.args || '', '')); } catch (e) { taskbarShow('the game did not start'); throw e; } runKind = 'app'; pendingPower = null; launcher.setRunningName(g.title); log('PC launch:', g.source, g.title);
   if (cfg.ui.homeMenu !== false) homemenu.begin({ systemId: 'pc', exe: g.exe, systemName: g.source === 'quiver' ? 'Quiver' : g.source === 'gog' ? 'GOG' : 'Custom', title: g.title, hotkeys: {} });
   if (seamless.on()) historyTrack(g.id); // (beta.12, Seamless play: its playtime too)
@@ -3523,6 +3551,10 @@ function startUp() {
   report.init({ logFile: LOG, log, getCfg: () => cfg, version: () => app.getVersion(), openUrl: u => shell.openExternal(u), dataDir: app.getPath('userData') });
   padfollow.init({ dataDir: app.getPath('userData'), log });
   ds4helper.init({ dataDir: app.getPath('userData'), log, emuinstall });
+  gamemode.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, electron: require('electron') }); padwatch.onBattery((p, c) => gamemode.battery(p, c));
+  audioswitch.init({ log }); gfxpreset.init({ log, emucfg, emusetup, padfollow });
+  emuupdates.init({ log, emuinstall, getCfg: () => cfg, busy: () => { try { return launcher.isRunning(); } catch { return false; } }, names: () => Object.fromEntries(CONSOLES.map(c => [c.id, c.name])),
+    notify: r => { applyCfg({ ...cfg, ui: { ...cfg.ui, emuUpdatedAt: r.at } }); if (r.done.length && alive()) win.webContents.send('emu:updated', r.done); } });
   savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, nameFor: (k, g) => saveNameFor(k, g), openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)

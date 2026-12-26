@@ -6,6 +6,18 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.49', date: '2026-12-26', title: 'EmuScape takes care of more by itself',
+    highlights: [
+      "Save where you left off: quitting a game saves a state first; next time EmuScape asks if you want to continue from there",
+      "PlayStation or Xbox buttons by game: with DS4Windows, games that show PlayStation buttons get your pad as a PS4 controller, the rest as Xbox (Settings → Controls)",
+      "Graphics for this PC (Settings → Look): EmuScape reads your graphics card and sets every emulator's resolution to match: Light, Balanced or Sharp",
+      "PC games: Details → ··· → Best settings opens NVIDIA's or AMD's app (or a guide for that game on your card); Steam games also get Controller in Steam",
+      "While you play (Settings → System): the PC stays awake, Windows uses High performance, and the emulators EmuScape downloaded update themselves once a day",
+      "A notice when the controller's battery runs low, and game sound on the output you choose (Settings → Sound → Game sound on)"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.48', date: '2026-12-26', title: 'Your PlayStation or Nintendo pad in any PC game',
     highlights: [
       "PC games opened with their own program (not through Steam) often only understand Xbox controllers: Settings → Controls → Get DS4Windows",

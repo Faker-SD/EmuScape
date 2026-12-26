@@ -371,4 +371,4 @@ function presetFor(gpu) {
   return v === 0x10de ? 'pretty' : v === 0x1002 ? 'balanced' : 'fast'; // NVIDIA / AMD / Intel and the rest
 }
 
-module.exports = { init, kindOf, plan, apply, undo, status, presetFor, sharedBiosDir, biosDirOf, mainFile, GROUPS, GROUP_NAME, DEFAULT_ON, EMU_NAME, setCfg, pictureOf };
+module.exports = { _files: { dolphinDir, duckIni, pcsx2Ini, ppssppIni }, init, kindOf, plan, apply, undo, status, presetFor, sharedBiosDir, biosDirOf, mainFile, GROUPS, GROUP_NAME, DEFAULT_ON, EMU_NAME, setCfg, pictureOf };

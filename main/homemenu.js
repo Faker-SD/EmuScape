@@ -126,6 +126,27 @@ function statesFor(m) { const r = statesAll()[gameKey(m)] || {}; return Object.k
 function stateSaved(m, n) { const k = gameKey(m); if (!k) return; const all = statesAll(); all[k] = Object.assign({}, all[k], { [n]: Date.now() });
   try { const f = statesFile(); require('fs').writeFileSync(f + '.tmp', JSON.stringify(all)); require('fs').renameSync(f + '.tmp', f); } catch (e) { log('home menu: states file', e.message); } }
 const slotKey = (tpl, n) => String(tpl).replace('{n}', String(n));
+// (own build) Saved when you quit, offered when you come back: closing a game (Home menu → Quit, or the quit combo)
+// first saves a state, in the emulator's last slot when it has numbered ones (Dolphin's 5: your own slots stay yours),
+// else its current one; the next time that game starts, the shelf offers to continue from there and EmuScape loads it
+// once the game is up. Kept per game in home-states.json ("auto"). Only emulators with save / load keys.
+function autoKeys(k) { if (!k) return null; if (k.slots && k.saveN && k.loadN) return { save: slotKey(k.saveN, k.slots), load: slotKey(k.loadN, k.slots), slot: k.slots }; return k.save && k.load ? { save: k.save, load: k.load, slot: k.slot || 0 } : null; }
+async function autoSave() {
+  const s = session; if (!s || !s.ready) return false; const a = autoKeys(s.keys); if (!a || !gameKey(s.meta)) return false;
+  const ok = await padwatch.sendKeys([a.save]); if (!ok) return false;
+  await new Promise(r => setTimeout(r, 1200)); // the emulator writes the state before it's closed
+  const all = statesAll(), k = gameKey(s.meta); all[k] = Object.assign({}, all[k], { auto: { at: Date.now(), slot: a.slot } });
+  try { const f = statesFile(); require('fs').writeFileSync(f + '.tmp', JSON.stringify(all)); require('fs').renameSync(f + '.tmp', f); } catch {}
+  log('home menu: state saved on quit', a.slot ? '(slot ' + a.slot + ')' : ''); return true;
+}
+// the state saved on quit for a game (meta: systemId + file), or null
+function autoFor(m) { const r = statesAll()[gameKey(m)]; return r && r.auto && r.auto.at ? r.auto : null; }
+function autoForget(m) { const k = gameKey(m), all = statesAll(); if (!all[k] || !all[k].auto) return; delete all[k].auto; try { const f = statesFile(); require('fs').writeFileSync(f + '.tmp', JSON.stringify(all)); require('fs').renameSync(f + '.tmp', f); } catch {} }
+// load it in the running game (asked for before it started): when the game is up
+let loadWanted = false;
+function wantAutoLoad(v) { loadWanted = !!v; }
+async function autoLoadNow() { const s = session; if (!s) return; const a = autoKeys(s.keys); if (!a) return; await new Promise(r => setTimeout(r, 2500)); if (session !== s) return;
+  const ok = await padwatch.sendKeys([a.load]); log('home menu: continued from the state saved on quit', ok ? '' : '(the key did not go through)'); }
 function actionsFor(k) { const a = ['resume']; if (k.save) a.push('save'); if (k.load) a.push('load'); if (k.shot) a.push('shot'); a.push('power', 'quit'); return a; }
 
 async function open() {
@@ -183,6 +204,7 @@ function woke() {
 // starting is brought back on top of the game (which just came to the front) and the game is paused now.
 function ready() {
   const s = session; if (!s || s.ready) return; s.ready = true;
+  if (loadWanted) { loadWanted = false; autoLoadNow().catch(() => {}); } // (own build) Continue where you left off
   if (s.open) { showWin(); setTimeout(() => { if (session === s && s.open) showWin(); }, 400); if (s.pausePending) { s.pausePending = false; pauseNow(s); } }
 }
 // keep the menu above EmuScape's own loading screen while that screen is re-asserting itself on top
@@ -235,4 +257,4 @@ async function act(action) {
   log('home menu:', action);
 }
 
-module.exports = { init, begin, setMeta, end, open, ready, raise, openShelf, isOpen, button, act, woke, achList, hotkeysFor, emulatorKind, HOTKEYS };
+module.exports = { autoSave, autoFor, autoForget, wantAutoLoad, autoKeys, init, begin, setMeta, end, open, ready, raise, openShelf, isOpen, button, act, woke, achList, hotkeysFor, emulatorKind, HOTKEYS };

@@ -61,7 +61,7 @@ public class XI {
   [DllImport("kernel32.dll", EntryPoint="CreateFileW", CharSet=CharSet.Unicode, SetLastError=true)] static extern IntPtr CreateFile(string n, uint acc, uint share, IntPtr sa, uint disp, uint flags, IntPtr t);
   [DllImport("kernel32.dll", SetLastError=true)] static extern bool ReadFile(IntPtr h, byte[] buf, int n, out int got, IntPtr ov);
   [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr h);
-  class NPad { public string path; public IntPtr h; public int pid; public bool ps, bt, seen, full; public int at; public int btn; public byte lt, rt; public short lx, ly, rx, ry; }
+  class NPad { public int batt = -1; public bool chg; public string path; public IntPtr h; public int pid; public bool ps, bt, seen, full; public int at; public int btn; public byte lt, rt; public short lx, ly, rx, ry; }
   static readonly object nLock = new object(); static System.Collections.Generic.List<NPad> nPads = new System.Collections.Generic.List<NPad>();
   static System.Threading.Thread nScan; static uint nPacket;
   // only while a game or app runs: on the shelf Chromium reads these pads itself (Home included), so the helper keeps out
@@ -172,6 +172,11 @@ public class XI {
     else if (r[0] == 0x31 && ds && n >= 12) { o = 2; lt = r[6]; rt = r[7]; b0 = r[9]; b1 = r[10]; b2 = r[11]; }
     else if (r[0] == 0x11 && !ds && n >= 12) { o = 3; b0 = r[7]; b1 = r[8]; b2 = r[9]; lt = r[10]; rt = r[11]; }
     else return; // other reports (replies to the emulator's own commands): not input
+    // (own build) the battery: DualSense status byte (level 0-10, charging in the high nibble) at 53 (USB) / 54 (Bluetooth);
+    // DualShock 4 at 30 / 32 (level 0-8 on battery, up to 11 on the cable, bit 4 = cable in)
+    { int bi = ds ? (o == 1 ? 53 : 54) : (o == 1 ? 30 : 32); if (full && n > bi) { int v = r[bi];
+        if (ds) { int lv = v & 0x0F, st = (v >> 4) & 0x0F; lock (nLock) { p.batt = Math.Min(100, lv * 10 + 5); p.chg = st == 1 || st == 2; } }
+        else { bool cable = (v & 0x10) != 0; int lv = v & 0x0F; lock (nLock) { p.batt = Math.Min(100, lv * 100 / (cable ? 11 : 8)); p.chg = cable; } } } }
     int m = 0, hat = b0 & 0x0F;
     if (hat == 7 || hat == 0 || hat == 1) m |= 0x0001; if (hat >= 1 && hat <= 3) m |= 0x0008; if (hat >= 3 && hat <= 5) m |= 0x0002; if (hat >= 5 && hat <= 7) m |= 0x0004;
     if ((b0 & 0x10) != 0) m |= 0x4000; if ((b0 & 0x20) != 0) m |= 0x1000; if ((b0 & 0x40) != 0) m |= 0x2000; if ((b0 & 0x80) != 0) m |= 0x8000;
@@ -179,6 +184,8 @@ public class XI {
     if ((b1 & 0x40) != 0) m |= 0x0040; if ((b1 & 0x80) != 0) m |= 0x0080; if ((b2 & 0x01) != 0) m |= 0x0400;
     short lx = NAxis(r[o], 128, 14, 256), ly = NAxis(128, r[o + 1], 14, 256), rx = NAxis(r[o + 2], 128, 14, 256), ry = NAxis(128, r[o + 3], 14, 256);
     lock (nLock) { p.btn = m; p.lt = lt; p.rt = rt; p.lx = lx; p.ly = ly; p.rx = rx; p.ry = ry; p.seen = true; p.full = full; p.at = Environment.TickCount; } }
+  // (own build) the lowest battery of the PlayStation pads read now: "<percent> <charging 1/0>", or "" when none reported
+  public static string Batt() { lock (nLock) { int lo = 999; bool c = false; foreach (NPad q in nPads) if (q.ps && q.seen && q.batt >= 0 && q.batt < lo) { lo = q.batt; c = q.chg; } return lo == 999 ? "" : lo + " " + (c ? 1 : 0); } }
   public static uint FgPid() { uint p; GetWindowThreadProcessId(GetForegroundWindow(), out p); return p; }
   // Is one of these processes showing a visible window that covers its whole monitor? (the game is up, fullscreen)
   public delegate bool EnumProc(IntPtr h, IntPtr l);
@@ -449,8 +456,10 @@ Write-Output "READY"
 # button -> key: dpad arrows, Start=Enter, Back=Alt+Left (browser back), B=Esc, X=Space, Y=F11, LB/RB=Left/Right
 $keys = @{ 0x0001 = 0x26; 0x0002 = 0x28; 0x0004 = 0x25; 0x0008 = 0x27; 0x0010 = 0x0D; 0x2000 = 0x1B; 0x4000 = 0x20; 0x8000 = 0x7A; 0x0100 = 0x25; 0x0200 = 0x27 }
 $repeatable = @(0x0001, 0x0002, 0x0004, 0x0008, 0x0100, 0x0200)
+$battAt = [DateTime]::Now.AddSeconds(-45)
 while ($true) {
   $now = [DateTime]::Now; $ms = $clk.ElapsedMilliseconds + 1
+  if (($now - $battAt).TotalSeconds -gt 60) { $battAt = $now; $bt = [XI]::Batt(); if ($bt) { Write-Output ("BATT " + $bt) } } # (own build) the controller's battery, once a minute
   if ($parentPid -gt 0 -and ($now - $parentAt).TotalSeconds -gt 2) { $parentAt = $now
     $pp = Get-Process -Id $parentPid -ErrorAction SilentlyContinue; if (-not $pp) { ReleaseClick; TbBack; exit }
     try { if ($parentStart -and $pp.StartTime -ne $parentStart) { ReleaseClick; TbBack; exit } } catch {} }
@@ -676,6 +685,7 @@ function start(comboName, holdMs, onQuit, opts = {}) {
       if (proc !== me) continue; // output from a helper that has since been replaced must not act on the new session
       if (line === 'TRAYHID') { trayHid = true; log('Taskbar over the fullscreen game: hidden on its monitor until the game ends'); } // (own build)
       if (line.startsWith('PADOFF ')) log('Controllers switched off for being idle:', line.slice(7)); // (own build)
+      if (line.startsWith('BATT ')) { const [pct, chg] = line.slice(5).split(' ').map(Number); try { battHook && battHook(pct, chg === 1); } catch {} continue; } // (own build)
       if (line === 'READY') { log('padwatch ready:', comboName, 'in', Date.now() - t0, 'ms'); helperReady = true; for (const f of readyHooks) { try { f(); } catch {} } }
       if (line === 'QUIT') { me.quit = true; log('padwatch: quit combo'); try { onQuit(); } catch (e) { log('padwatch onQuit', e.message); } }
       if (line === 'FULLSCREEN') log('padwatch: sent fullscreen key');
@@ -806,4 +816,6 @@ const isRunning = () => !!proc;
 let selfHwnd = '0'; function setSelf(hwnd) { selfHwnd = String(hwnd || '0'); }
 // the last Home came from a Nintendo pad (slot 4): the Home menu then follows its A/B layout under Confirm "Match my controller"
 let homeNin = false; const homeFromNintendo = () => homeNin;
-module.exports = { init, start, stop, isRunning, isReady, onReady, focusIfIdle, padsOff, traysBackIfHid, setMenu, setShelfPad, sendKeys, COMBOS, front, focusWindow, focusOnce, focusPending, homeFromNintendo, setSelf, cover, taskbar, taskbarSync, taskbarGuard };
+let battHook = null; // (own build) the controller's battery (main: the low-battery warning)
+const onBattery = fn => { battHook = fn; };
+module.exports = { onBattery, init, start, stop, isRunning, isReady, onReady, focusIfIdle, padsOff, traysBackIfHid, setMenu, setShelfPad, sendKeys, COMBOS, front, focusWindow, focusOnce, focusPending, homeFromNintendo, setSelf, cover, taskbar, taskbarSync, taskbarGuard };
