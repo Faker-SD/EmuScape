@@ -6,6 +6,13 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.34', date: '2026-12-25', title: 'Cloud saves find EmuDeck\'s saves',
+    highlights: [
+      "Cloud saves: saves in folders that EmuDeck links to its own Emulation folder (Dolphin's Wii and GameCube saves, save states…) are backed up too; they were skipped before"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.33', date: '2026-12-25', title: 'Sync one game',
     highlights: [
       "Cloud saves for a single game: Details → ··· → Sync saves, or Settings → Cloud saves → Sync one game (a list of your games by console)",

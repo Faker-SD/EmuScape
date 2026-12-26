@@ -126,8 +126,12 @@ async function scan(place) {
     for (const e of ents) {
       if (n >= MAX_FILES) return;
       const r = rel ? rel + '/' + e.name : e.name, p = path.join(dir, e.name);
-      if (e.isDirectory()) { await walk(p, r, depth + 1); continue; }
-      if (!e.isFile() || !ok(r) || (place.ext && !place.ext.test(e.name))) continue;
+      // (own build) a link or junction is followed (EmuDeck links Dolphin's GC / Wii / StateSaves, RetroArch's saves… to
+      // its own Emulation\saves folder): it was skipped, so those saves were never seen
+      let isDir = e.isDirectory(), isFile = e.isFile();
+      if (e.isSymbolicLink()) { try { const t = await fs.promises.stat(p); isDir = t.isDirectory(); isFile = t.isFile(); } catch { continue; } }
+      if (isDir) { await walk(p, r, depth + 1); continue; }
+      if (!isFile || !ok(r) || (place.ext && !place.ext.test(e.name))) continue;
       try { const st = await fs.promises.stat(p); if (st.size > MAX_SIZE) continue; out[r] = { m: Math.floor(st.mtimeMs / 1000), s: st.size }; n++; } catch {}
     }
   };
