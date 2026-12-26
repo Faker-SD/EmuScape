@@ -118,6 +118,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   onCoversAuto: fn => ipcRenderer.on('covers:auto', (e, info) => fn(info)), // the background art check (first-run Done screen)
   onLibraryChanged: fn => ipcRenderer.on('library:changed', (e, info) => fn(info)),
   onSavesStatus: fn => ipcRenderer.on('saves:status', (e, s) => fn(s)), // (own build) Cloud saves
+  onSavesAsk: fn => ipcRenderer.on('saves:ask', (e, q) => fn(q)), // (own build) which save to keep
   onShelfMenu: fn => ipcRenderer.on('shelf:menu', (e, d) => fn(d)),
   openShelfMenu: () => ipcRenderer.send('shelf:openMenu'),
   onShelfMenuRequest: fn => ipcRenderer.on('shelf:menuRequest', () => fn()),
@@ -233,6 +234,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   padsReset: () => call('pads:reset'),
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  savesAnswer: (id, answers) => call('saves:answer', { id, answers }), savesResolve: answers => call('saves:resolve', answers || {}),
   savesSync: () => call('saves:sync'), savesPickFolder: () => call('saves:pickFolder'), savesOpenBackups: () => call('saves:openBackups'),
   appRestart: () => call('app:restart'), // (own build) the controller icon's second click // (own build) click on the controller icon
   padsPresent: () => call('pads:present'), // the real controllers plugged in: [{ vendor, product, style }]

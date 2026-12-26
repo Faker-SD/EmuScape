@@ -30,14 +30,14 @@ function edenPlaces(exe, kind, name) {
   const ini = readText(path.join(user, 'config', 'qt-config.ini')) || readText(path.join(WIN ? user : path.join(XDG_CONF, kind), 'config', 'qt-config.ini'));
   const custom = iniVal(ini, 'nand_directory');
   if (custom && !/^@/.test(custom) && isDir(custom.replace(/\//g, path.sep))) nand = path.resolve(custom.replace(/\//g, path.sep));
-  return [{ key: kind, label: name, root: nand, rules: ['user/save/**'] }];
+  return [{ key: kind, label: name, root: nand, rules: ['user/save/**'], grp: 5 }];
 }
 
 // Ryujinx / Ryubing: a "portable" folder next to the program, else AppData\Ryujinx. The saves need the system save that
 // says which save belongs to which game (8000000000000000) and saveMeta.
 function ryuPlaces(exe) {
   const root = first([path.join(path.dirname(exe), 'portable'), WIN ? path.join(APPDATA, 'Ryujinx') : path.join(XDG_CONF, 'Ryujinx')]);
-  return root ? [{ key: 'ryujinx', label: 'Ryujinx', root, rules: ['bis/user/save/**', 'bis/user/saveMeta/**', 'bis/system/save/8000000000000000/**'] }] : [];
+  return root ? [{ key: 'ryujinx', label: 'Ryujinx', root, rules: ['bis/user/save/**', 'bis/user/saveMeta/**', 'bis/system/save/8000000000000000/**'], grp: 4 }] : [];
 }
 
 function retroarchPlaces(exe) {
@@ -54,19 +54,19 @@ function retroarchPlaces(exe) {
 function dolphinPlaces(exe) {
   let dirs = []; try { dirs = require('./emucfg').dolphinUserDirs(exe); } catch {}
   if (!WIN) dirs.push(path.join(XDG_DATA, 'dolphin-emu'), path.join(HOME, '.var', 'app', 'org.DolphinEmu.dolphin-emu', 'data', 'dolphin-emu'));
-  const root = first(dirs); return root ? [{ key: 'dolphin', label: 'Dolphin', root, rules: ['GC/**', 'Wii/title/*/*/data/**', 'StateSaves/**'] }] : [];
+  const root = first(dirs); return root ? [{ key: 'dolphin', label: 'Dolphin', root, rules: ['GC/**', 'Wii/title/*/*/data/**', 'StateSaves/**'], grp: r => /^Wii\//i.test(r) ? 4 : 0 }] : [];
 }
 
 function cemuPlaces(exe) {
   const dir = path.dirname(exe), xml = readText(path.join(dir, 'settings.xml')) || readText(path.join(dir, 'portable', 'settings.xml')) || readText(path.join(APPDATA, 'Cemu', 'settings.xml'));
   const m = /<mlc_path>([^<]+)<\/mlc_path>/i.exec(xml);
   const root = first([m && m[1].trim(), path.join(dir, 'portable', 'mlc01'), path.join(dir, 'mlc01'), path.join(APPDATA, 'Cemu', 'mlc01'), path.join(LOCAL, 'Cemu', 'mlc01'), path.join(XDG_DATA, 'Cemu', 'mlc01')].filter(Boolean));
-  return root ? [{ key: 'cemu', label: 'Cemu', root, rules: ['usr/save/**'] }] : [];
+  return root ? [{ key: 'cemu', label: 'Cemu', root, rules: ['usr/save/**'], grp: 4 }] : [];
 }
 
 function azaharPlaces(exe) {
   const out = []; let sd = null; try { sd = require('./n3ds')._test.sdmcDir(exe); } catch {}
-  if (isDir(sd)) out.push({ key: 'azahar', label: 'Azahar / Citra', root: sd, rules: ['Nintendo 3DS/*/*/title/*/*/data/**', 'Nintendo 3DS/*/*/extdata/**'] });
+  if (isDir(sd)) out.push({ key: 'azahar', label: 'Azahar / Citra', root: sd, rules: ['Nintendo 3DS/*/*/title/*/*/data/**', 'Nintendo 3DS/*/*/extdata/**'], grp: 6 });
   const states = sd && path.join(path.dirname(sd), 'states'); if (isDir(states)) out.push({ key: 'azahar-states', label: 'Azahar save states', root: states, rules: ['**'] });
   return out;
 }
@@ -135,4 +135,18 @@ async function scan(place) {
   return out;
 }
 
-module.exports = { places, scan, matcher, _test: { EDEN_FAMILY, ROMSIDE_EXT } };
+// which game a save file belongs to (the files of one game are chosen together when two PCs have different saves):
+// a place's leading folders (grp), else the file's own name without its endings ("Mario.srm", "Mario.state2" → "Mario")
+const SIMPLE_GRP = { ppsspp: 2, rpcs3: 2, shadps4: 2, vita3k: 3 };
+function groupOf(place, rel) {
+  const segs = rel.split('/'); let n = typeof place.grp === 'function' ? place.grp(rel) : place.grp;
+  if (n === undefined) n = SIMPLE_GRP[place.key] || 0;
+  if (place.key === 'xenia') { const i = segs.indexOf('00000001'); if (i >= 0) n = Math.min(segs.length - 1, i + 2); }
+  if (n && segs.length > n) return segs.slice(0, n).join('/');
+  const f = segs[segs.length - 1];
+  return f.replace(/(\.(state|ss)\d*|\.auto)$/i, '').replace(/\.[^.]{1,8}$/, '').replace(/\.(state|ss)\d*$/i, '');
+}
+// a readable name for that game: a Switch / 3DS title id stays the id unless EmuScape knows the game (see savesync)
+const groupName = g => g.split('/').pop();
+
+module.exports = { places, scan, matcher, groupOf, groupName, _test: { EDEN_FAMILY, ROMSIDE_EXT } };

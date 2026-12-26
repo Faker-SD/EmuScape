@@ -1457,7 +1457,10 @@ async function savesHint(){const c=cfgInfo&&cfgInfo.config;if(!c||ANDROID||!api.
       :["Choose a folder",()=>{done();api.savesPickFolder().then(f=>{if(!f)return;api.savesSet({mode:"folder",folder:f,asked:true}).then(()=>{toast("Backing up your saves to "+f);api.savesSync().catch(()=>{})})})}],
     secondary:["Not now",()=>{done();toast("It's in Settings → Cloud saves any time.")}]})}
 setTimeout(()=>savesHint(),20000);
+// (own build) two different saves of a game: before a game starts main asks here (the game waits for the answer)
+if(api.onSavesAsk)api.onSavesAsk(q=>{if(!q||!window.BS_SAVEASK)return;BS_SAVEASK.open(q.conflicts).then(a=>{api.savesAnswer(q.id,a);if(a)toast("Got it · starting with the save you picked")})});
 if(api.onSavesStatus)api.onSavesStatus(s=>{if(!s)return;
+  if(s.state==="done"&&s.conflicts>0&&s.dir!=="pull"&&!(window.BS_SAVEASK&&BS_SAVEASK.isOpen()))toast(s.conflicts===1?"1 game has two different saves · choose in Settings → Cloud saves":`${s.conflicts} games have two different saves · choose in Settings → Cloud saves`);
   if(s.state==="syncing"&&s.dir==="pull"&&s.done==null)toast("Bringing your latest saves…");
   else if(s.state==="done"&&s.down>0&&s.dir!=="push")toast(s.down===1?"1 newer save came from the cloud":`${s.down} newer saves came from the cloud`);
   else if(s.state==="error")toast("Cloud saves: "+(s.error||"didn't sync"))});

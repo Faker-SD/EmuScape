@@ -6,6 +6,15 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.32', date: '2026-12-25', title: 'You choose which save to keep',
+    highlights: [
+      "Cloud saves: when this PC and your other PC have different saves of a game, EmuScape asks which one to keep, with the date and time of each, instead of choosing by itself",
+      "Before a game starts the question comes up at once (mouse, keyboard or controller); after Sync now too, and the games waiting for a choice are listed in Settings → Cloud saves",
+      "The save you don't pick isn't lost, the cloud's one included: it's kept in Settings → Cloud saves → Saves EmuScape replaced"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.31', date: '2026-12-25', title: 'Faster cloud saves',
     highlights: [
       "Cloud saves: several files go up and down at once, so the first sync on a new PC is many times faster",

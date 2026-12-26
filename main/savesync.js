@@ -5,10 +5,10 @@
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), http = require('http');
 const places = require('./saveplaces');
 
-let dataDir = '', log = () => {}, notify = () => {}, getCfg = () => ({}), openUrl = () => {}, safe = null, emuPath = p => p;
+let dataDir = '', log = () => {}, notify = () => {}, getCfg = () => ({}), openUrl = () => {}, safe = null, emuPath = p => p, nameFor = () => '';
 let state = null, busy = null;
 
-function init(o) { dataDir = path.join(o.dataDir, 'savesync'); log = o.log || log; notify = o.notify || notify; getCfg = o.getCfg || getCfg; openUrl = o.openUrl || openUrl; safe = o.safeStorage || null; emuPath = o.emuPath || emuPath; try { fs.mkdirSync(dataDir, { recursive: true }); } catch {} }
+function init(o) { dataDir = path.join(o.dataDir, 'savesync'); log = o.log || log; notify = o.notify || notify; getCfg = o.getCfg || getCfg; openUrl = o.openUrl || openUrl; safe = o.safeStorage || null; emuPath = o.emuPath || emuPath; nameFor = o.nameFor || nameFor; try { fs.mkdirSync(dataDir, { recursive: true }); } catch {} }
 const stateFile = () => path.join(dataDir, 'state.json');
 function loadState() { if (state) return state; try { state = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { state = {}; } state.places = state.places || {}; state.device = state.device || crypto.randomBytes(6).toString('hex'); return state; }
 function saveState() { try { const t = stateFile() + '.tmp'; fs.writeFileSync(t, JSON.stringify(state)); fs.renameSync(t, stateFile()); } catch (e) { log('Cloud saves: state not written', e.message); } }
@@ -140,24 +140,43 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}) {
   const local = await places.scan(place), man = await be.manifest(place.key), remote = man.files;
   let up = 0, down = 0, changed = 0, done = 0; const run = stamp();
   const same = (a, b) => a && b && a.m === b.m && a.s === b.s;
+  // (own build) two different saves of one game (changed here AND on another PC since they last agreed, or a PC joining
+  // with saves of its own): EmuScape doesn't pick, the player does (decide[id] = 'local' | 'cloud'); until then both stay
+  const decide = st.decide || (st.decide = {}), conflicts = st.conflicts || (st.conflicts = {}), clash = new Map();
+  const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])];
+  for (const rel of all) { const L = local[rel], R = remote[rel], B = base[rel];
+    if (L && R && !same(L, R) && !same(L, B) && !same(R, B)) { const g = places.groupOf(place, rel), id = place.key + '|' + g;
+      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: nameFor(place.key, g) || places.groupName(g), local: 0, cloud: 0, dev: '', at: Date.now() };
+      c.local = Math.max(c.local, L.m); c.cloud = Math.max(c.cloud, R.m); c.dev = R.dev || c.dev; clash.set(id, c); } }
+  const used = new Set();
   // what to do with each file, decided first (so the progress can say "340 / 1200")
   const plan = [];
-  for (const rel of new Set([...Object.keys(local), ...Object.keys(remote)])) {
+  for (const rel of all) {
     const L = local[rel], R = remote[rel], B = base[rel];
     if (same(L, R)) { base[rel] = { m: L.m, s: L.s }; continue; }
     const lc = !!L && !same(L, B), rc = !!R && !same(R, B);
+    if (L && R) { const id = place.key + '|' + places.groupOf(place, rel);
+      if (clash.has(id) || decide[id]) { const d = decide[id];
+        if (d === 'local') { used.add(id); plan.push({ rel, act: 'up', L, R, keepCloud: true }); }
+        else if (d === 'cloud') { used.add(id); plan.push({ rel, act: 'down', L, R }); }
+        continue; } } // not chosen yet: left as they are on both sides
     let act = null;
     if (!L && R) act = 'down'; // a save missing on this PC (deleted, emulator reinstalled): the backup brings it back (nothing is ever deleted)
     else if (lc && !rc) act = 'up'; else if (rc && !lc) act = 'down'; else if (lc && rc) act = (L.m >= R.m ? 'up' : 'down');
     if (!act || (act === 'up' && dir === 'pull') || (act === 'down' && dir === 'push')) continue;
     plan.push({ rel, act, L, R });
   }
-  if (!plan.length) { saveState(); return { up, down }; }
+  // the games still waiting for a choice (this place's old ones that no longer clash are dropped)
+  for (const id of Object.keys(conflicts)) if (conflicts[id].key === place.key && !clash.has(id)) delete conflicts[id];
+  for (const [id, c] of clash) if (!decide[id]) conflicts[id] = c;
+  const waiting = [...clash.values()].filter(c => !decide[c.id]);
+  if (!plan.length) { saveState(); return { up, down, conflicts: waiting }; }
   progress(place, 0, plan.length);
   let fatal = null, lastSave = Date.now();
-  const one = async ({ rel, act, L, R }) => {
+  const one = async job => { const { rel, act, L, R } = job;
     if (act === 'up') {
       const e = { m: L.m, s: L.s, dev: st.device, at: Date.now() };
+      if (job.keepCloud && R) { const bk = path.join(dataDir, 'backups', place.key, run + ' (cloud copy)', safeRel(rel)); await fs.promises.mkdir(path.dirname(bk), { recursive: true }); await be.download(place.key, rel, R, bk); } // the cloud's save you didn't pick is kept too
       await be.upload(place.key, rel, path.join(place.root, safeRel(rel)), e, R); remote[rel] = e; base[rel] = { m: L.m, s: L.s }; up++; changed++;
     } else {
       const dst = path.join(place.root, safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true });
@@ -181,8 +200,9 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}) {
   };
   await Promise.all(Array.from({ length: N }, worker));
   if (changed) { man.at = Date.now(); man.dev = st.device; await be.saveManifest(place.key, man); }
-  if (down) pruneBackups(place.key);
-  saveState(); if (fatal) throw fatal; return { up, down };
+  if (down || up) pruneBackups(place.key);
+  if (!fatal) for (const id of used) { delete decide[id]; delete conflicts[id]; }
+  saveState(); if (fatal) throw fatal; return { up, down, conflicts: waiting };
 }
 
 // the places of a game (its emulator + its console's games folders), or of every console set up
@@ -204,14 +224,14 @@ async function runOn(list, dir, why, ms) {
   if (busy) { try { await busy; } catch {} }
   const deadline = ms ? Date.now() + ms : 0, t0 = Date.now();
   const job = (async () => {
-    let up = 0, down = 0, err = null;
+    let up = 0, down = 0, err = null; const waiting = [];
     notify({ state: 'syncing', dir, why });
     let shown = 0; const progress = (p, d, t) => { const now = Date.now(); if (d && d < t && now - shown < 400) return; shown = now; notify({ state: 'syncing', dir, why, label: p.label, done: d, total: t }); };
-    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline, progress); up += r.up; down += r.down; } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
+    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline, progress); up += r.up; down += r.down; if (r.conflicts) waiting.push(...r.conflicts); } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
     const st = loadState(); st.last = { at: Date.now(), up, down, err: err ? err.message : '', where: be.name }; saveState();
     log(`Cloud saves (${why}): ${up} up, ${down} down in ${Date.now() - t0} ms` + (err ? ' · ' + err.message : ''));
-    notify({ state: err ? 'error' : 'done', dir, why, up, down, error: err ? err.message : '' });
-    return { up, down, error: err ? err.message : '' };
+    notify({ state: err ? 'error' : 'done', dir, why, up, down, error: err ? err.message : '', conflicts: waiting.length });
+    return { up, down, error: err ? err.message : '', conflicts: waiting };
   })();
   busy = job; try { return await job; } finally { if (busy === job) busy = null; }
 }
@@ -219,11 +239,21 @@ async function runOn(list, dir, why, ms) {
 const beforeGame = (systemId, exe) => enabled() && savesCfg().auto !== false ? runOn(placesFor(systemId, exe), 'pull', 'before the game', 25000).catch(e => log('Cloud saves before game', e.message)) : Promise.resolve(null);
 const afterGame = (systemId, exe) => { if (enabled() && savesCfg().auto !== false) setTimeout(() => runOn(placesFor(systemId, exe), 'push', 'after the game').catch(e => log('Cloud saves after game', e.message)), 2500); };
 const syncAll = () => runOn(allPlaces(), 'both', 'Sync now');
+// the games waiting for a choice, and the choice itself: { id: 'local' | 'cloud' } → applied at once (that place synced)
+function conflicts() { return Object.values(loadState().conflicts || {}).sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)); }
+async function resolve(answers = {}) {
+  const st = loadState(), keys = new Set(); st.decide = st.decide || {};
+  for (const [id, v] of Object.entries(answers || {})) if ((v === 'local' || v === 'cloud') && st.conflicts && st.conflicts[id]) { st.decide[id] = v; keys.add(st.conflicts[id].key); }
+  saveState(); if (!keys.size) return { up: 0, down: 0, conflicts: conflicts() };
+  log('Cloud saves: choices', JSON.stringify(answers));
+  const list = allPlaces().filter(p => keys.has(p.key));
+  return runOn(list, 'both', 'your choice');
+}
 
 function status() {
   const st = loadState(), c = savesCfg();
   return { mode: c.mode || 'off', folder: c.folder || '', auto: c.auto !== false, google: { ready: !!client(), account: account() }, last: st.last || null, busy: !!busy,
-    places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups') };
+    places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups'), conflicts: conflicts() };
 }
 
-module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, _test: { syncPlace, folder, loadState } };
+module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, conflicts, resolve, _test: { syncPlace, folder, loadState } };

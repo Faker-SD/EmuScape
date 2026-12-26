@@ -892,6 +892,19 @@ function watchShelf() {
 // (own build) the controller icon's second click: EmuScape starts over (the controller reading in the window stuck)
 handle('app:restart', () => { log('Restarting EmuScape (asked from the shelf)'); setTimeout(() => { try { app.relaunch(); } catch {} app.quit(); }, 200); return { ok: true }; });
 // (own build) Cloud saves (main/savesync.js)
+// which game a save belongs to, for the "which save?" question: the game being started is named by its own title
+let saveHint = null;
+function saveNameFor(key, group) { const h = saveHint, g = String(group || '').toLowerCase(); if (!h) return ''; if (h.titleId && g.includes(h.titleId)) return h.title; if (h.stem && g.split('/').pop() === h.stem) return h.title; return ''; }
+// ask the shelf which save to keep (two PCs with different saves of a game): the answers, or null after 3 minutes / closed
+let askSeq = 0; const askWait = new Map();
+function askSaves(conflicts, when) {
+  if (!alive() || !conflicts.length) return Promise.resolve(null);
+  const id = ++askSeq; log('Cloud saves: asking which save to keep for', conflicts.length, 'game(s)');
+  return new Promise(res => { const t = setTimeout(() => { askWait.delete(id); res(null); }, 180000); askWait.set(id, a => { clearTimeout(t); askWait.delete(id); res(a); });
+    try { if (win.isMinimized()) win.restore(); win.focus(); } catch {} win.webContents.send('saves:ask', { id, when, conflicts }); });
+}
+handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
+handle('saves:resolve', (answers = {}) => savesync.resolve(answers).then(r => ({ ...(r || {}), status: savesync.status() })));
 handle('saves:status', () => savesync.status());
 handle('saves:set', (o = {}) => {
   const cur = cfg.saves || {}, next = { ...cur };
@@ -1796,7 +1809,11 @@ handle('launch:game', async ({ systemId, file, emulator }) => {
     if (!paths.isFile(file) && !paths.isDir(file) && rommOn()) { const got = await rommFetch(systemId, file); if (got) { file = got; if (alive()) win.webContents.send('library:changed', { romm: 1 }); } }
     // (own build) Details → Choose ROM: another copy of this game picked to run (its history stays the game's)
     const pick = romPick(systemId, file); if (pick) log('Choose ROM: running', pick);
-    if (savesync.enabled()) await savesync.beforeGame(systemId, sc.emulator); // (own build) Cloud saves: newer saves from the cloud first (25 s at most)
+    if (savesync.enabled()) { // (own build) Cloud saves: newer saves from the cloud first (25 s at most); two different saves of a game → the player picks
+      try { saveHint = { titleId: String(titleIdOf(systemId, file) || '').toLowerCase(), stem: path.basename(file).replace(/\.[^.]+$/, '').toLowerCase(), title: path.basename(file).replace(/\.[^.]+$/, '').replace(/\s*[\[(].*$/, '').trim() }; } catch { saveHint = null; }
+      const r = await savesync.beforeGame(systemId, sc.emulator);
+      if (r && r.conflicts && r.conflicts.length) { const ans = await askSaves(r.conflicts, 'before'); if (ans) await savesync.resolve(ans).catch(e => log('Cloud saves choice', e.message)); }
+    }
     return await launchGameNow(systemId, pick || file, sc, file);
   } finally { launching = false; }
 });
@@ -3353,7 +3370,7 @@ function startUp() {
   // Switch 2: builds come and go (forks get swapped often); a shelf build that's gone points at the newest one there is
   { const e = cfg.systems.sw2 && cfg.systems.sw2.emulator; if (e && !paths.isFile(emuPath(e))) nx2.builds(sw2Roots()).then(l => { const b = l.sort((a, c) => c.date - a.date)[0]; if (b && cfg.systems.sw2 && !paths.isFile(emuPath(cfg.systems.sw2.emulator))) { log('Switch 2: shelf build gone, now', b.label); applyCfg({ ...cfg, systems: { ...cfg.systems, sw2: { ...cfg.systems.sw2, emulator: b.exe } } }); } }).catch(() => {}); }
   if (cfg.ra && cfg.ra.key) { try { const raw = JSON.parse(fs.readFileSync(config.file(), 'utf8')); if (raw && raw.ra && raw.ra.key) persistCfg(cfg); } catch {} } // an older plain-text key: encrypt it now
-  savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
+  savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, nameFor: (k, g) => saveNameFor(k, g), openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)
     // url → file, streamed; resolves to the bytes written (0: not found), rejects past max bytes
