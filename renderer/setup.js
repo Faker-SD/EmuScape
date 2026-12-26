@@ -40,7 +40,7 @@ const hubWizard=()=>wizard&&onAndroid();
 // GameCube startup, launch options, your own art folder) keeps its default and lives in Settings.
 const winWizard=()=>wizard&&!onAndroid();
 function sectionList(){
-  if(winWizard())return [{id:"welcome",label:"Welcome"},{id:"pick",label:"Your consoles"},{id:"fix",label:"Finish setting up"},{id:"artlook",label:"Box art"},{id:"accounts",label:"Accounts"},{id:"done",label:"Done"}]; // (beta.9: Accounts, optional)
+  if(winWizard())return [{id:"welcome",label:"Welcome"},{id:"pick",label:"Your consoles"},{id:"fix",label:"Finish setting up"},{id:"artlook",label:"Box art"},{id:"accounts",label:"Accounts"},...(api.savesStatus?[{id:"saves",label:"Your saves"}]:[]),{id:"done",label:"Done"}]; /* (own build) Cloud saves offer */ // (beta.9: Accounts, optional)
   const s=[],hub=!wizard||hubWizard();
   if(wizard)s.push({id:"welcome",label:"Welcome"});
   // the Android build's own wizard questions (android-wizard.js: games folder, box art, bottom screen, Home app), one per page;
@@ -50,6 +50,7 @@ function sectionList(){
   for(const c of info.consoles)s.push({id:c.id,label:c.name,console:c,parent:hub?"consoles":null});
   if(wizard&&(!window.bsPlatform||bsPlatform.has("steam")))s.push({id:"steam",label:"Steam"},{id:"media",label:"Stremio & Nuvio"}); // Settings has its own PC and Apps pages; not on Android yet
   if(!wizard)SETTINGS_PAGES.forEach(([id,label])=>s.push({id,label,settings:true}));
+  if(wizard&&api.savesStatus)s.push({id:"saves",label:"Your saves"}); // (own build) Cloud saves offer
   if(wizard)s.push({id:"done",label:"Finish"});
   return s;
 }
@@ -229,6 +230,7 @@ function renderBody0(b){
   if(sec.id!=="accounts")acctOsk=null; // (the keyboard never follows you to another page)
   if(sec.id==="artlook")return artLookSection(b);
   if(sec.id==="accounts")return acctSection(b);
+  if(sec.id==="saves")return savesSection(b);
   if(sec.id==="consoles")return consolesSection(b);
   if(sec.console){if(sec.parent)b.append(el("button",{type:"button",class:"su-back",onclick:()=>wizard?toHub(sec.id):(step=steps.findIndex(x=>x.id==="consoles"),render())},"‹ All consoles"));return consoleSection(b,sec.console)}
   if(sec.id==="steam")return steamSection(b);
@@ -643,6 +645,22 @@ const acctAny=()=>ACCTS.some(s=>s.fields.some(([,p])=>!!cget(p).trim()));
 const onAcct=()=>!!(steps[step]&&steps[step].id==="accounts");
 function acctOkText(s,st){if(s.id==="ra")return st.points?`Connected · ${Number(st.points).toLocaleString()} pts`:"Connected";
   if(s.id==="screenscraper")return st.left!=null?`Working · ${st.left} look-ups left today`:"Working";return "Key works"}
+// (own build) the first-start offer: back up your saves with Google (or a folder), or use EmuScape as it is
+let svSt=null,svBusy=false;
+function svApply(st){if(!st)return;svSt=st;cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,asked:true};if(info&&info.config)info.config.saves={...cfg.saves}}
+function savesSection(b){
+  cfg.saves={...(cfg.saves||{}),asked:true};changed(); // seen = answered: it isn't offered again on the shelf
+  if(!svSt)api.savesStatus().then(st=>{svApply(st);render()}).catch(()=>{});
+  const st=svSt||{google:{}},g=st.google||{};
+  head(b,"Optional","Back up your saves","Sign in with Google and EmuScape keeps a copy of your game saves in your Google Drive. Your emulators keep saving where they always do: this is a backup, and on another PC your saves come along.");
+  const card=(title,what,badge,btn)=>{const sec=el("section",{class:"card grp wz2-acct"}),box=el("div",{class:"grp-box"});sec.append(el("div",{class:"grp-head"},el("div",{class:"grp-title"},el("span",{text:title}),badge||null),el("div",{class:"grp-d",text:what})));box.append(el("div",{class:"grp-item"},btn));sec.append(box);return sec};
+  const gBtn=g.account?el("button",{type:"button",class:"btn",onclick:()=>{api.savesSignOut().then(x=>{svApply(x);render()}).catch(()=>{})}},"Sign out")
+    :el("button",{type:"button",class:"btn primary",disabled:svBusy||!g.ready,onclick:()=>{svBusy=true;render();api.savesSignIn().then(x=>{svBusy=false;svApply(x);render()}).catch(e=>{svBusy=false;render();const m=el("p",{class:"miss",text:String(e&&e.message||e)});b.append(m)})}},svBusy?"Finish in your browser…":g.ready?"Sign in with Google":"Coming in an update");
+  b.append(card("Google Drive","A private EmuScape folder in your Drive: only EmuScape can see it, it doesn't show among your files.",g.account?el("span",{class:"badge ok",text:g.account.email||"Signed in"}):null,gBtn));
+  b.append(card("Or a folder","A folder your OneDrive, Dropbox or Google Drive app keeps in the cloud. Pick the same one on your other PC.",st.mode==="folder"&&st.folder?el("span",{class:"badge ok",text:st.folder}):null,
+    el("button",{type:"button",class:"btn",onclick:async()=>{const f=await api.savesPickFolder();if(f){const x=await api.savesSet({mode:"folder",folder:f,asked:true});svApply(x);api.savesSync().catch(()=>{});render()}}},st.mode==="folder"?"Change folder":"Choose a folder")));
+  b.append(el("p",{class:"wz2-foot",text:"Not now? EmuScape works the same without it. It's in Settings → Cloud saves any time."}));
+}
 function acctSection(b){
   head(b,"Optional","Connect your accounts","Free sign-ins that add more to EmuScape. Fill in any you like, or skip this page: they're all in Settings → Accounts & services later.");
   // run again from Settings: what was tested before shows on its card

@@ -13,6 +13,7 @@ const applyUi=o=>shelf("applyUi",o);
 const errMsg=e=>String(e&&e.message||e||"").replace(/^Error invoking remote method '[^']+': (Error: )?/,"");
 
 const IC={
+  cloud:'<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.5 4.3 4.3 0 0 0 7 18z"/><path d="M12 15V11M10 13l2-2 2 2"/>', // (own build) Cloud saves
   games:'<rect x="3" y="7" width="18" height="11" rx="4"/><path d="M8 11v3M6.5 12.5h3"/><circle cx="16" cy="12" r=".6"/><circle cx="18" cy="14" r=".6"/>',
   pc:'<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
   apps:'<rect x="4" y="5" width="16" height="12" rx="2"/><path d="M10 9l4 2-4 2z"/>',
@@ -467,6 +468,8 @@ function build(){
     A("Guides folder","Open","Strategy guides for the reading corner, in the same formats.",()=>api.openLibraryFolder&&api.openLibraryFolder("guide"),{keys:"reading corner strategy",sub:()=>({text:readFolder("Guides")})}),
     {t:"dyn",fn:readingOldRows}, // last: rows that turn up later must not move the ones a deep link counted
   ]},
+  // (own build) Cloud saves: a copy of every emulator's saves in Google Drive or a folder (main/savesync.js)
+  ...(api.savesStatus?[{g:"Library",id:"saves",name:"Cloud saves",ic:"cloud",dot:()=>SV.st&&SV.st.mode!=="off"?"ok":"",lead:"A copy of your game saves in your Google Drive or a folder you choose. Your emulators keep saving where they always do: this is a backup, and on another PC your saves come along.",rows:[{t:"dyn",fn:savesRows}]}]:[]),
   {g:"Library",id:"acct",name:"Accounts & services",ic:"acct",dot:acctDot,lead:"Sign-ins and keys that add extra art and features. Keys are stored encrypted on this PC.",rows:[
     H("RetroAchievements"),
     svcRow("ra","Achievements on each game's details, and a summary after you play. Opens your account, its key, and the sign-in inside each emulator.","retroachievements achievements trophies account"),
@@ -1232,6 +1235,29 @@ function ucBuild(L){const R=[];
   if(L.length){R.push(H("Your consoles",{em:()=>String((cfg.userConsoles||[]).length)}));
     for(const u of L){R.push(A(u.name,"Open",`${u.emulatorName||"Emulator"} · ${(u.extensions||[]).join(", ")}`,()=>openConsole(u.id),{ns:true,sub:()=>({text:`${u.emulatorName||"Emulator"} · ${(u.extensions||[]).map(e=>"."+e).join(" ")}`})}));
       R.push(A("Remove "+u.name,"Remove","Takes this console off Library and its shelf off. Nothing is deleted from your PC.",()=>twice("ucx:"+u.id,async()=>{try{await save();const r=await api.consoleRemoveUser(u.id);if(r&&r.config){info.config=r.config;info.consoles=r.consoles||info.consoles;cfg=clone(r.config);ensureCfg();pending=false}toast(`${u.name} removed`);render()}catch(e){toast(errMsg(e))}},"Press again to remove it"),{ns:true,ask:"ucx:"+u.id}))}}
+  return R}
+// (own build) Settings → Cloud saves
+const SV={st:null,asked:0,busy:""};
+function svRefresh(){if(!api.savesStatus)return;SV.asked=Date.now();api.savesStatus().then(st=>{SV.st=st;if(st){cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto};if(info&&info.config)info.config.saves={...(info.config.saves||{}),...cfg.saves}}render()}).catch(()=>{})}
+if(api.onSavesStatus)api.onSavesStatus(s=>{if(s.state==="syncing")SV.busy="Syncing…";else{SV.busy="";if(s.state==="error")toast(s.error||"Cloud saves didn't sync");svRefresh()}if(isOpen)render()});
+function svWhen(t){if(!t)return"never";const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":new Date(t).toLocaleDateString()}
+async function svDo(fn,okText){try{SV.busy="…";render();const st=await fn();SV.busy="";if(st&&st.mode!==undefined){SV.st=st;cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto,asked:true};if(info&&info.config)info.config.saves={...cfg.saves}}if(okText)toast(typeof okText==="function"?okText(st):okText);render()}catch(e){SV.busy="";toast(errMsg(e));render()}}
+function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
+  const st=SV.st||{mode:(cfg.saves||{}).mode||"off",google:{}},g=st.google||{},R=[];
+  R.push(H("Where your saves go"));
+  if(g.account)R.push(A("Google Drive","Sign out",`Signed in as ${g.account.email||"your Google account"}. Your saves go to a private EmuScape folder in your Drive: only EmuScape can see it, it doesn't show among your files.`,()=>twice("svout",()=>svDo(api.savesSignOut,"Signed out of Google · your saves stay in your Drive"),"Press again to sign out"),{ns:true,ask:"svout",sub:()=>({text:(st.mode==="google"?"On · ":"")+(g.account.email||"Signed in")})}));
+  else R.push(A("Google Drive",g.ready?"Sign in":"Coming soon",g.ready?"Sign in with Google in your browser. Your saves go to a private EmuScape folder in your Drive that only EmuScape can see.":"Google sign-in arrives in an update. Meanwhile a folder of OneDrive, Dropbox or Google Drive for desktop does the same.",()=>{if(!g.ready){toast("Google sign-in arrives in an update: a folder works meanwhile");return}toast("Finish signing in in your browser…");svDo(api.savesSignIn,st2=>`Signed in${st2&&st2.email?" as "+st2.email:""} · backing up your saves`)},{ns:true,sub:()=>({text:g.ready?"Sign in with Google":"Not in this version yet"})}));
+  R.push(A("A folder instead",()=>st.folder?"Change":"Choose","A folder that your OneDrive, Dropbox or Google Drive app keeps in the cloud. EmuScape puts an \"EmuScape Saves\" folder in it. Pick the same folder on your other PC.",async()=>{const f=await api.savesPickFolder();if(f)svDo(()=>api.savesSet({mode:"folder",folder:f,asked:true}).then(x=>{api.savesSync();return x}),"Saves folder chosen · backing up your saves")},{ns:true,sub:()=>({text:st.folder?(st.mode==="folder"?"On · ":"")+st.folder:"OneDrive, Dropbox, Google Drive for desktop…"})}));
+  if(st.mode!=="off")R.push(A("Turn off","Turn off","Stops copying your saves. Nothing is deleted: the copies stay where they are and your emulators keep their saves.",()=>twice("svoff",()=>svDo(()=>api.savesSet({mode:"off",asked:true}),"Cloud saves off"),"Press again to turn it off"),{ns:true,ask:"svoff"}));
+  if(st.mode!=="off"){
+    R.push(H("When"));
+    R.push(T("Before and after every game","saves.auto",true,"Before a game starts, newer saves come down from the cloud (from your other PC); when it closes, its saves go up. Off: only when you press Sync now.",{ns:true}));
+    const L=st.last;R.push(A("Sync now",()=>SV.busy||st.busy?"Syncing…":"Sync now","Every emulator's saves, both ways: newer saves come down, this PC's newer saves go up.",()=>svDo(()=>api.savesSync().then(r=>{if(r&&r.status)return {...r.status,_r:r};return r}),st2=>{const r=st2&&st2._r;return r&&r.error?r.error:`Synced · ${r?r.up:0} up, ${r?r.down:0} down`}),{ns:true,sub:()=>({text:L?`Last: ${svWhen(L.at)} · ${L.up} up, ${L.down} down${L.err?" · "+L.err:""}`:"Not synced yet"})}));
+  }
+  const P=st.places||[];R.push(H("What's backed up",{em:()=>String(P.length)}));
+  if(!P.length)R.push(A("No saves found yet","","Set up your consoles' emulators first (Consoles): EmuScape finds where each one keeps its saves.",()=>{},{ns:true}));
+  for(const p of P)R.push(A(p.label,"",p.root,()=>{},{ns:true,sub:()=>({text:p.root})}));
+  R.push(A("Saves EmuScape replaced","Open","Before a save on this PC is replaced by a newer one from the cloud, the old one is kept here (the last 15 times per emulator).",()=>api.savesOpenBackups(),{ns:true}));
   return R}
 function customRows(){if(!pcSt)setTimeout(pcStatus,0);cfg.pc=cfg.pc||{epic:true,quiver:true,quiverPath:"",custom:[]};const pc=cfg.pc;if(!Array.isArray(pc.custom))pc.custom=[];const rows=[];
   const again=()=>{pcSt=null;changed({rescan:true})};

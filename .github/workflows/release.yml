@@ -24,6 +24,12 @@ jobs:
       - uses: actions/setup-node@v4
         if: steps.v.outputs.skip != '1'
         with: { node-version: 22, cache: npm }
+      - name: Google sign-in keys (Cloud saves)
+        if: steps.v.outputs.skip != '1'
+        shell: bash
+        env: { GID: '${{ secrets.GOOGLE_CLIENT_ID }}', GSECRET: '${{ secrets.GOOGLE_CLIENT_SECRET }}' }
+        run: |
+          if [ -n "$GID" ]; then node -e "require('fs').writeFileSync('main/google-client.json', JSON.stringify({ id: process.env.GID, secret: process.env.GSECRET }))"; echo "Google sign-in: on"; else echo "Google sign-in: no secrets yet (Cloud saves offers a folder)"; fi
       - name: Build
         if: steps.v.outputs.skip != '1'
         shell: pwsh

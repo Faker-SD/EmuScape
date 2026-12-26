@@ -66,6 +66,7 @@ const wiimote = require('./main/wiimote'); // the Wii remote on the shelf (throu
 const padsense = require('./main/padsense'); // which real controllers are plugged in (button prompts)
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
+const savesync = require('./main/savesync'); // (own build) Cloud saves: Google Drive or a folder
 const dolphin = require('./main/dolphin');
 const covers = require('./main/covers');
 const artstudio = require('./main/artstudio');
@@ -654,6 +655,7 @@ function onExit(info) {
     const since = (Date.now() - lastLaunch.at) / 60000 + 2;
     setTimeout(() => ra.recent(since).then(list => { if (list.length && alive()) win.webContents.send('ra:unlocks', list); }).catch(e => log('RA recent', e.message)), 4000);
   }
+  if (lastLaunch && runKind === 'game' && !(info && (info.failedToStart || info.quick))) savesync.afterGame(lastLaunch.systemId, lastLaunch.exe || undefined); // (own build) Cloud saves: this game's saves up, in the background
   lastLaunch = null;
   clearTimeout(coverTimer); coverTimer = null;
   bringBack(); if (cfg.ui.homeMenu === false) focusOnlyHelper();
@@ -889,6 +891,22 @@ function watchShelf() {
 // (Chromium only reads controllers for the window in front)
 // (own build) the controller icon's second click: EmuScape starts over (the controller reading in the window stuck)
 handle('app:restart', () => { log('Restarting EmuScape (asked from the shelf)'); setTimeout(() => { try { app.relaunch(); } catch {} app.quit(); }, 200); return { ok: true }; });
+// (own build) Cloud saves (main/savesync.js)
+handle('saves:status', () => savesync.status());
+handle('saves:set', (o = {}) => {
+  const cur = cfg.saves || {}, next = { ...cur };
+  if (o.mode !== undefined) next.mode = ['off', 'google', 'folder'].includes(o.mode) ? o.mode : 'off';
+  if (o.folder !== undefined) next.folder = typeof o.folder === 'string' ? o.folder.slice(0, 1000) : '';
+  if (o.auto !== undefined) next.auto = !!o.auto;
+  if (o.asked !== undefined) next.asked = !!o.asked;
+  applyCfg({ ...cfg, saves: next }); log('Cloud saves:', next.mode, next.mode === 'folder' ? next.folder : '');
+  return savesync.status();
+});
+handle('saves:signIn', async () => { const r = await savesync.signIn(); applyCfg({ ...cfg, saves: { ...(cfg.saves || {}), mode: 'google', asked: true } }); if (alive()) { if (win.isMinimized()) win.restore(); win.focus(); } savesync.syncAll().catch(e => log('Cloud saves first sync', e.message)); return { ...savesync.status(), email: r.email }; });
+handle('saves:signOut', () => { savesync.signOut(); if ((cfg.saves || {}).mode === 'google') applyCfg({ ...cfg, saves: { ...cfg.saves, mode: 'off' } }); return savesync.status(); });
+handle('saves:sync', () => savesync.syncAll().then(r => ({ ...(r || {}), status: savesync.status() })));
+handle('saves:pickFolder', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose the folder for your saves (OneDrive, Dropbox, Google Drive…)', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? '' : (r.filePaths[0] || ''); });
+handle('saves:openBackups', () => { const d = savesync.status().backups; try { fs.mkdirSync(d, { recursive: true }); } catch {} shell.openPath(d); return true; });
 handle('pads:reset', () => {
   const running = launcher.isRunning(); log('Controller: restarted from the shelf' + (running ? ' (a game still counts as running: its helper is left alone)' : '') + ' · helper ' + (padwatch.isRunning() ? 'running' : 'off') + ', direct reading ' + (shelfPadFallback ? 'on' : 'off') + ', window ' + (alive() && win.isFocused() ? 'focused' : 'not focused'));
   if (!running && process.platform === 'win32') { try { padwatch.stop(); } catch {} setTimeout(() => { try { watchShelf(); if (shelfPadFallback) padwatch.setShelfPad(true); } catch (e) { log('Controller restart', e.message); } }, 400); }
@@ -1778,6 +1796,7 @@ handle('launch:game', async ({ systemId, file, emulator }) => {
     if (!paths.isFile(file) && !paths.isDir(file) && rommOn()) { const got = await rommFetch(systemId, file); if (got) { file = got; if (alive()) win.webContents.send('library:changed', { romm: 1 }); } }
     // (own build) Details → Choose ROM: another copy of this game picked to run (its history stays the game's)
     const pick = romPick(systemId, file); if (pick) log('Choose ROM: running', pick);
+    if (savesync.enabled()) await savesync.beforeGame(systemId, sc.emulator); // (own build) Cloud saves: newer saves from the cloud first (25 s at most)
     return await launchGameNow(systemId, pick || file, sc, file);
   } finally { launching = false; }
 });
@@ -3334,6 +3353,7 @@ function startUp() {
   // Switch 2: builds come and go (forks get swapped often); a shelf build that's gone points at the newest one there is
   { const e = cfg.systems.sw2 && cfg.systems.sw2.emulator; if (e && !paths.isFile(emuPath(e))) nx2.builds(sw2Roots()).then(l => { const b = l.sort((a, c) => c.date - a.date)[0]; if (b && cfg.systems.sw2 && !paths.isFile(emuPath(cfg.systems.sw2.emulator))) { log('Switch 2: shelf build gone, now', b.label); applyCfg({ ...cfg, systems: { ...cfg.systems, sw2: { ...cfg.systems.sw2, emulator: b.exe } } }); } }).catch(() => {}); }
   if (cfg.ra && cfg.ra.key) { try { const raw = JSON.parse(fs.readFileSync(config.file(), 'utf8')); if (raw && raw.ra && raw.ra.key) persistCfg(cfg); } catch {} } // an older plain-text key: encrypt it now
+  savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)
     // url → file, streamed; resolves to the bytes written (0: not found), rejects past max bytes

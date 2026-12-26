@@ -1446,6 +1446,21 @@ async function clipHint(){const ui=cfgInfo&&cfgInfo.config&&cfgInfo.config.ui;if
     primary:["Get the helper",()=>{toast("Getting the trailer helper…");api.clipHelper().then(ok=>toast(ok?"Console trailers are ready: rest on a console game to see its trailer":"Couldn't get the trailer helper. Try again in Settings → Video previews.")).catch(()=>{})}],
     secondary:["Not now",()=>toast("You can get it any time in Settings → Video previews.")]})}
 setTimeout(()=>clipHint(),14000);
+// (own build) Cloud saves: offered once to people who set EmuScape up before it existed (new installs get it in setup),
+// and a word on the shelf when saves came down or a sync failed
+async function savesHint(){const c=cfgInfo&&cfgInfo.config;if(!c||ANDROID||!api.savesStatus||!c.setupDone||(c.saves&&(c.saves.asked||c.saves.mode&&c.saves.mode!=="off")))return;
+  let st=null;try{st=await api.savesStatus()}catch{}if(!st||st.mode!=="off")return;const g=st.google||{};
+  const done=()=>{api.savesSet({asked:true}).catch(()=>{});if(c.saves)c.saves.asked=true};
+  noteShow({seen:done,kick:"New · Cloud saves",title:"Back up your game saves",
+    sub:(g.ready?"Sign in with Google and EmuScape keeps a copy of your saves in your Google Drive":"Choose a OneDrive, Dropbox or Google Drive folder and EmuScape keeps a copy of your saves there")+". Your emulators keep saving where they always do: this is a backup, and on another PC your saves come along.",
+    primary:g.ready?["Sign in with Google",()=>{done();toast("Finish signing in in your browser…");api.savesSignIn().then(x=>toast(`Signed in${x&&x.email?" as "+x.email:""} · backing up your saves`)).catch(e=>toast(String(e&&e.message||e)))}]
+      :["Choose a folder",()=>{done();api.savesPickFolder().then(f=>{if(!f)return;api.savesSet({mode:"folder",folder:f,asked:true}).then(()=>{toast("Backing up your saves to "+f);api.savesSync().catch(()=>{})})})}],
+    secondary:["Not now",()=>{done();toast("It's in Settings → Cloud saves any time.")}]})}
+setTimeout(()=>savesHint(),20000);
+if(api.onSavesStatus)api.onSavesStatus(s=>{if(!s)return;
+  if(s.state==="syncing"&&s.dir==="pull")toast("Bringing your latest saves…");
+  else if(s.state==="done"&&s.down>0&&s.dir!=="push")toast(s.down===1?"1 newer save came from the cloud":`${s.down} newer saves came from the cloud`);
+  else if(s.state==="error")toast("Cloud saves: "+(s.error||"didn't sync"))});
 // (beta.8) Steam Deck in Desktop Mode, EmuScape not started by Steam: the Deck's controller is a keyboard and mouse there,
 // so B is Esc and most emulators quit their game on it. Said once, with the way out: start EmuScape from Steam (Game Mode)
 async function deckAdd(){toast("Adding EmuScape to Steam (Steam closes and opens again)…");let r=null;try{r=await api.addToSteam(true)}catch{}

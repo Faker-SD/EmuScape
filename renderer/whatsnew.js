@@ -6,6 +6,17 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.27', date: '2026-12-25', title: 'Cloud saves',
+    highlights: [
+      "Cloud saves: EmuScape keeps a copy of your game saves in your Google Drive (a private folder only EmuScape can see) or in a OneDrive, Dropbox or Google Drive folder you choose",
+      "Your emulators keep saving where they always do: before a game starts, newer saves come down from your other PC; when it closes, its saves go up",
+      "Every emulator: Switch and Switch 2 (Eden, Lichii, Eglantine, Ryujinx…), RetroArch, Dolphin, Cemu, PCSX2, DuckStation, PPSSPP, RPCS3, shadPS4, Xenia, Azahar and more, plus saves next to your games",
+      "Nothing is ever deleted: a save replaced by a newer one is kept first (Settings → Cloud saves → Saves EmuScape replaced)",
+      "Offered once when you start EmuScape, and on its own page in Settings"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.26', date: '2026-11-27', title: 'PC ports on their console\'s shelf',
     highlights: [
       "Details → ··· → Program works for console games too: pick a PC port's .exe and the game starts it instead of the emulator, staying on its console's shelf. Use the emulator goes back"

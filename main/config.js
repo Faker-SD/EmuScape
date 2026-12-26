@@ -48,6 +48,9 @@ function defaults() {
     // (beta.12) RomM (main/romm.js): the server's address, its HTTPS check skipped for a home server's own certificate,
     // and whether games not on this device show (with a cloud badge). Its sign-in token is keys.rommToken (kept by main)
     romm: { server: '', skipTls: false, cloud: true },
+    // (own build) Cloud saves (main/savesync.js): off, Google Drive or a folder; auto = before / after every game; asked = the
+    // first-start offer was answered. The Google sign-in itself is kept by main (encrypted), never in the settings
+    saves: { mode: 'off', folder: '', auto: true, asked: false },
     keys: { fanart: '', steamgriddb: '', ssUser: '', ssPass: '', ssDevId: '', ssDevPass: '', rommToken: '', rommTokenServer: '', igdbId: '', igdbSecret: '' }, /* (beta.14: igdb*: a Twitch developer app's Client ID and Secret, for IGDB's screenshots) */ // Settings → Accounts & services: personal API keys, kept encrypted on disk (steamgriddb: Art Studio posters; ss*: the ScreenScraper sign-in, 1.71)
     // Art Studio: styles = per console shelf style (a console without one follows defaultArtStyle(ui), i.e. the old Box art
     // region / Prefer HD settings, so nothing changes until a style is chosen); locks = per game parts auto-fetch never touches

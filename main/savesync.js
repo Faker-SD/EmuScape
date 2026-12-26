@@ -1,0 +1,203 @@
+// (own build) Cloud saves: a copy of every emulator's saves, in your Google Drive (a private folder only EmuScape can see,
+// drive.appdata) or in a folder you pick (OneDrive, Dropbox, Google Drive for desktop…). The emulators keep their saves
+// where they always do; EmuScape copies them up after a game and brings newer ones down before a game, so another PC
+// carries on where you left off. Nothing is ever deleted: a save that is replaced is kept in a backup folder first.
+const fs = require('fs'), path = require('path'), crypto = require('crypto'), http = require('http');
+const places = require('./saveplaces');
+
+let dataDir = '', log = () => {}, notify = () => {}, getCfg = () => ({}), openUrl = () => {}, safe = null, emuPath = p => p;
+let state = null, busy = null;
+
+function init(o) { dataDir = path.join(o.dataDir, 'savesync'); log = o.log || log; notify = o.notify || notify; getCfg = o.getCfg || getCfg; openUrl = o.openUrl || openUrl; safe = o.safeStorage || null; emuPath = o.emuPath || emuPath; try { fs.mkdirSync(dataDir, { recursive: true }); } catch {} }
+const stateFile = () => path.join(dataDir, 'state.json');
+function loadState() { if (state) return state; try { state = JSON.parse(fs.readFileSync(stateFile(), 'utf8')); } catch { state = {}; } state.places = state.places || {}; state.device = state.device || crypto.randomBytes(6).toString('hex'); return state; }
+function saveState() { try { const t = stateFile() + '.tmp'; fs.writeFileSync(t, JSON.stringify(state)); fs.renameSync(t, stateFile()); } catch (e) { log('Cloud saves: state not written', e.message); } }
+const savesCfg = () => (getCfg().saves || {});
+
+// ---------- Google: sign-in (the browser, PKCE, answer on 127.0.0.1) and the Drive app folder ----------
+const SCOPE = 'https://www.googleapis.com/auth/drive.appdata openid email';
+function client() {
+  let c = {}; try { c = require('./google-client.json'); } catch {}
+  const id = process.env.EMUSCAPE_GOOGLE_ID || c.id || '', secret = process.env.EMUSCAPE_GOOGLE_SECRET || c.secret || '';
+  return id ? { id, secret } : null;
+}
+const tokFile = () => path.join(dataDir, 'google.bin');
+function readTok() {
+  try { const b = fs.readFileSync(tokFile()); const txt = safe && safe.isEncryptionAvailable() ? safe.decryptString(b) : b.toString('utf8'); return JSON.parse(txt); } catch { return null; }
+}
+function writeTok(t) {
+  const txt = JSON.stringify(t); try { fs.writeFileSync(tokFile(), safe && safe.isEncryptionAvailable() ? safe.encryptString(txt) : Buffer.from(txt)); } catch (e) { log('Cloud saves: sign-in not kept', e.message); }
+}
+let access = null;
+async function token() {
+  const t = readTok(); if (!t || !t.refresh) throw new Error('Sign in with Google first.');
+  if (access && access.exp > Date.now() + 60000) return access.tok;
+  const c = client(); if (!c) throw new Error('Google sign-in isn\'t set up in this build of EmuScape.');
+  const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, refresh_token: t.refresh, grant_type: 'refresh_token' }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { if (j.error === 'invalid_grant') { try { fs.unlinkSync(tokFile()); } catch {} throw new Error('Google sign-in expired: sign in again.'); } throw new Error('Google: ' + (j.error_description || j.error || r.status)); }
+  access = { tok: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 }; return access.tok;
+}
+function account() { const t = readTok(); return t && t.refresh ? { email: t.email || '' } : null; }
+function signOut() { access = null; try { fs.unlinkSync(tokFile()); } catch {} log('Cloud saves: signed out of Google'); }
+
+function signIn() {
+  const c = client(); if (!c) return Promise.reject(new Error('Google sign-in isn\'t set up in this build of EmuScape yet.'));
+  const verifier = crypto.randomBytes(32).toString('base64url'), challenge = crypto.createHash('sha256').update(verifier).digest('base64url'), st = crypto.randomBytes(12).toString('hex');
+  return new Promise((resolve, reject) => {
+    let done = false; const end = (err, v) => { if (done) return; done = true; clearTimeout(timer); try { srv.close(); } catch {} err ? reject(err) : resolve(v); };
+    const page = (ok, msg) => `<!doctype html><meta charset=utf-8><title>EmuScape</title><body style="font:18px system-ui;background:#0d0f1a;color:#eef;display:grid;place-items:center;height:100vh;margin:0"><div style="text-align:center"><h2>${ok ? '✓ Signed in' : 'Sign-in didn\'t finish'}</h2><p>${msg}</p></div>`;
+    const srv = http.createServer(async (req, res) => {
+      const u = new URL(req.url, 'http://127.0.0.1'); if (u.pathname !== '/') { res.writeHead(404); return res.end(); }
+      const code = u.searchParams.get('code'), err = u.searchParams.get('error');
+      if (err || !code || u.searchParams.get('state') !== st) { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(page(false, 'You can close this tab and try again in EmuScape.')); return end(new Error(err === 'access_denied' ? 'Sign-in was cancelled.' : 'Sign-in didn\'t finish.')); }
+      try {
+        const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+          body: new URLSearchParams({ client_id: c.id, client_secret: c.secret, code, code_verifier: verifier, grant_type: 'authorization_code', redirect_uri: redirect }) });
+        const j = await r.json(); if (!r.ok || !j.refresh_token) throw new Error(j.error_description || j.error || 'no refresh token');
+        let email = ''; try { email = JSON.parse(Buffer.from(String(j.id_token).split('.')[1], 'base64url').toString()).email || ''; } catch {}
+        writeTok({ refresh: j.refresh_token, email, at: Date.now() }); access = { tok: j.access_token, exp: Date.now() + (j.expires_in || 3000) * 1000 };
+        res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(page(true, 'Your saves will be backed up to your Google Drive. You can close this tab and go back to EmuScape.'));
+        log('Cloud saves: signed in to Google as', email || '(no email)'); end(null, { email });
+      } catch (e) { res.writeHead(200, { 'Content-Type': 'text/html' }); res.end(page(false, 'You can close this tab and try again in EmuScape.')); end(new Error('Google: ' + e.message)); }
+    });
+    let redirect = '';
+    const timer = setTimeout(() => end(new Error('Sign-in took too long. Try again.')), 5 * 60000);
+    srv.on('error', e => end(e));
+    srv.listen(0, '127.0.0.1', () => {
+      redirect = 'http://127.0.0.1:' + srv.address().port;
+      const q = new URLSearchParams({ client_id: c.id, redirect_uri: redirect, response_type: 'code', scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', state: st, access_type: 'offline', prompt: 'consent' });
+      openUrl('https://accounts.google.com/o/oauth2/v2/auth?' + q);
+    });
+  });
+}
+
+async function gfetch(url, opt = {}, tries = 3) {
+  for (let i = 0; ; i++) {
+    const r = await fetch(url, { ...opt, headers: { ...(opt.headers || {}), Authorization: 'Bearer ' + await token() } });
+    if (r.status === 401 && i < tries) { access = null; continue; }
+    if ((r.status === 429 || r.status >= 500) && i < tries) { await new Promise(res => setTimeout(res, 800 * (i + 1))); continue; }
+    if (!r.ok) { const t = await r.text().catch(() => ''); throw new Error('Google Drive ' + r.status + ' ' + t.slice(0, 160)); }
+    return r;
+  }
+}
+const DRIVE = 'https://www.googleapis.com/drive/v3/files', UP = 'https://www.googleapis.com/upload/drive/v3/files';
+// a file in the app folder (create or replace), from a path or a buffer: a resumable upload (no 5 MB limit)
+async function driveUpload(id, name, body) {
+  const start = await gfetch(id ? `${UP}/${id}?uploadType=resumable` : `${UP}?uploadType=resumable`, { method: id ? 'PATCH' : 'POST', headers: { 'Content-Type': 'application/json; charset=UTF-8' }, body: JSON.stringify(id ? {} : { name, parents: ['appDataFolder'] }) });
+  const loc = start.headers.get('location'); if (!loc) throw new Error('Google Drive: no upload address');
+  const data = Buffer.isBuffer(body) ? body : await fs.promises.readFile(body);
+  const r = await fetch(loc, { method: 'PUT', headers: { 'Content-Length': String(data.length) }, body: data });
+  if (!r.ok) throw new Error('Google Drive upload ' + r.status);
+  return (await r.json()).id;
+}
+const google = {
+  name: 'Google Drive',
+  async manifest(key) {
+    const q = encodeURIComponent(`name='${key}.manifest.json' and trashed=false`);
+    const j = await (await gfetch(`${DRIVE}?spaces=appDataFolder&q=${q}&fields=files(id)&pageSize=5`)).json();
+    const f = j.files && j.files[0]; if (!f) return { files: {} };
+    const m = await (await gfetch(`${DRIVE}/${f.id}?alt=media`)).json().catch(() => ({ files: {} }));
+    m._id = f.id; m.files = m.files || {}; return m;
+  },
+  async saveManifest(key, m) { const { _id, ...body } = m; m._id = await driveUpload(_id, key + '.manifest.json', Buffer.from(JSON.stringify(body))); },
+  async upload(key, rel, src, e, prev) { e.id = await driveUpload(prev && prev.id, key + '/' + rel, src); },
+  async download(key, rel, e, dst) { const r = await gfetch(`${DRIVE}/${e.id}?alt=media`); await fs.promises.writeFile(dst, Buffer.from(await r.arrayBuffer())); },
+};
+
+// ---------- a folder (OneDrive, Dropbox, Google Drive for desktop…): <folder>\EmuScape Saves\<place>\… ----------
+const folderRoot = () => { const f = savesCfg().folder; if (!f) throw new Error('Choose the folder for your saves first.'); if (!fs.existsSync(f)) throw new Error('The saves folder isn\'t there: ' + f); return path.join(f, 'EmuScape Saves'); };
+const safeRel = rel => rel.split('/').filter(s => s && s !== '.' && s !== '..').join(path.sep);
+const folder = {
+  name: 'your folder',
+  async manifest(key) { try { const m = JSON.parse(await fs.promises.readFile(path.join(folderRoot(), key, 'manifest.json'), 'utf8')); m.files = m.files || {}; return m; } catch { return { files: {} }; } },
+  async saveManifest(key, m) { const d = path.join(folderRoot(), key); await fs.promises.mkdir(d, { recursive: true }); const t = path.join(d, 'manifest.json.tmp'); await fs.promises.writeFile(t, JSON.stringify(m)); await fs.promises.rename(t, path.join(d, 'manifest.json')); },
+  async upload(key, rel, src) { const dst = path.join(folderRoot(), key, 'files', safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true }); await fs.promises.copyFile(src, dst + '.tmp'); await fs.promises.rename(dst + '.tmp', dst); },
+  async download(key, rel, e, dst) { await fs.promises.copyFile(path.join(folderRoot(), key, 'files', safeRel(rel)), dst); },
+};
+
+function backend() { const m = savesCfg().mode; return m === 'google' ? (account() ? google : null) : m === 'folder' ? (savesCfg().folder ? folder : null) : null; }
+function enabled() { return !!backend(); }
+
+// ---------- the sync of one place ----------
+const stamp = () => new Date().toISOString().replace(/[:T]/g, '-').slice(0, 19);
+async function keepBackup(place, rel, runStamp) {
+  const src = path.join(place.root, safeRel(rel)); if (!fs.existsSync(src)) return;
+  const dst = path.join(dataDir, 'backups', place.key, runStamp, safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true }); await fs.promises.copyFile(src, dst);
+}
+function pruneBackups(key) { const d = path.join(dataDir, 'backups', key); try { const runs = fs.readdirSync(d).sort(); for (const r of runs.slice(0, Math.max(0, runs.length - 15))) fs.rmSync(path.join(d, r), { recursive: true, force: true }); } catch {} }
+
+// dir: 'pull' (before a game), 'push' (after it), 'both' (Sync now). → { up, down }
+async function syncPlace(be, place, dir, deadline) {
+  const st = loadState(), base = st.places[place.key] || (st.places[place.key] = {});
+  const local = await places.scan(place), man = await be.manifest(place.key), remote = man.files;
+  let up = 0, down = 0, changed = false; const run = stamp();
+  const same = (a, b) => a && b && a.m === b.m && a.s === b.s;
+  for (const rel of new Set([...Object.keys(local), ...Object.keys(remote)])) {
+    if (deadline && Date.now() > deadline) { log('Cloud saves: out of time for', place.key); break; }
+    const L = local[rel], R = remote[rel], B = base[rel];
+    if (same(L, R)) { base[rel] = { m: L.m, s: L.s }; continue; }
+    const lc = !!L && !same(L, B), rc = !!R && !same(R, B);
+    let act = null;
+    if (lc && !rc) act = 'up'; else if (rc && !lc) act = 'down'; else if (lc && rc) act = (L.m >= R.m ? 'up' : 'down');
+    if (act === 'up' && dir === 'pull') continue; if (act === 'down' && dir === 'push') continue;
+    try {
+      if (act === 'up') {
+        const e = { m: L.m, s: L.s, dev: st.device, at: Date.now() };
+        await be.upload(place.key, rel, path.join(place.root, safeRel(rel)), e, R); remote[rel] = e; base[rel] = { m: L.m, s: L.s }; up++; changed = true;
+      } else if (act === 'down') {
+        const dst = path.join(place.root, safeRel(rel)); await fs.promises.mkdir(path.dirname(dst), { recursive: true });
+        const tmp = dst + '.emuscape-tmp'; await be.download(place.key, rel, R, tmp);
+        if (L) await keepBackup(place, rel, run);
+        await fs.promises.rename(tmp, dst); try { await fs.promises.utimes(dst, R.m, R.m); } catch {}
+        base[rel] = { m: R.m, s: R.s }; down++;
+      }
+    } catch (e) { log('Cloud saves:', place.key, rel, act, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) throw e; }
+  }
+  if (changed) { man.at = Date.now(); man.dev = st.device; await be.saveManifest(place.key, man); }
+  if (down) pruneBackups(place.key);
+  saveState(); return { up, down };
+}
+
+// the places of a game (its emulator + its console's games folders), or of every console set up
+function placesFor(systemId, exe) {
+  const sc = (getCfg().systems || {})[systemId] || {};
+  let e = exe || sc.emulator; try { e = e ? emuPath(e) : e; } catch {}
+  return places.places(e, systemId, sc.romDirs || []);
+}
+function allPlaces() {
+  const seen = new Set(), out = [], sys = getCfg().systems || {};
+  for (const [id, sc] of Object.entries(sys)) { if (!sc || sc.enabled === false || (!sc.emulator && !(sc.romDirs || []).length)) continue;
+    let exe = sc.emulator; try { exe = exe ? emuPath(exe) : exe; } catch {}
+    for (const p of places.places(exe, id, sc.romDirs || [])) { const k = p.key + '|' + p.root.toLowerCase(); if (seen.has(k)) continue; seen.add(k); out.push(p); } }
+  return out;
+}
+
+async function runOn(list, dir, why, ms) {
+  const be = backend(); if (!be || !list.length) return null;
+  if (busy) { try { await busy; } catch {} }
+  const deadline = ms ? Date.now() + ms : 0, t0 = Date.now();
+  const job = (async () => {
+    let up = 0, down = 0, err = null;
+    notify({ state: 'syncing', dir, why });
+    for (const p of list) { try { const r = await syncPlace(be, p, dir, deadline); up += r.up; down += r.down; } catch (e) { err = e; log('Cloud saves:', p.key, e.message); if (/Sign in|expired|isn't set up|folder/i.test(e.message)) break; } }
+    const st = loadState(); st.last = { at: Date.now(), up, down, err: err ? err.message : '', where: be.name }; saveState();
+    log(`Cloud saves (${why}): ${up} up, ${down} down in ${Date.now() - t0} ms` + (err ? ' · ' + err.message : ''));
+    notify({ state: err ? 'error' : 'done', dir, why, up, down, error: err ? err.message : '' });
+    return { up, down, error: err ? err.message : '' };
+  })();
+  busy = job; try { return await job; } finally { if (busy === job) busy = null; }
+}
+// before a game: newer saves from the cloud (25 s at most, the game waits); after it: this PC's saves up (in the background)
+const beforeGame = (systemId, exe) => enabled() && savesCfg().auto !== false ? runOn(placesFor(systemId, exe), 'pull', 'before the game', 25000).catch(e => log('Cloud saves before game', e.message)) : Promise.resolve(null);
+const afterGame = (systemId, exe) => { if (enabled() && savesCfg().auto !== false) setTimeout(() => runOn(placesFor(systemId, exe), 'push', 'after the game').catch(e => log('Cloud saves after game', e.message)), 2500); };
+const syncAll = () => runOn(allPlaces(), 'both', 'Sync now');
+
+function status() {
+  const st = loadState(), c = savesCfg();
+  return { mode: c.mode || 'off', folder: c.folder || '', auto: c.auto !== false, google: { ready: !!client(), account: account() }, last: st.last || null, busy: !!busy,
+    places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups') };
+}
+
+module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, _test: { syncPlace, folder, loadState } };

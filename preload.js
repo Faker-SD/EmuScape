@@ -117,6 +117,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   onCoversProgress: fn => ipcRenderer.on('covers:progress', (e, info) => fn(info)),
   onCoversAuto: fn => ipcRenderer.on('covers:auto', (e, info) => fn(info)), // the background art check (first-run Done screen)
   onLibraryChanged: fn => ipcRenderer.on('library:changed', (e, info) => fn(info)),
+  onSavesStatus: fn => ipcRenderer.on('saves:status', (e, s) => fn(s)), // (own build) Cloud saves
   onShelfMenu: fn => ipcRenderer.on('shelf:menu', (e, d) => fn(d)),
   openShelfMenu: () => ipcRenderer.send('shelf:openMenu'),
   onShelfMenuRequest: fn => ipcRenderer.on('shelf:menuRequest', () => fn()),
@@ -230,6 +231,9 @@ contextBridge.exposeInMainWorld('boxshelf', {
   onWiimote: fn => ipcRenderer.on('wiimote', (e, d) => fn(d)), // the Wii remote: { x, y, seen, b, hold } / { on }
   wmRumble: ms => ipcRenderer.send('wm:rumble', ms),
   padsReset: () => call('pads:reset'),
+  // (own build) Cloud saves
+  savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  savesSync: () => call('saves:sync'), savesPickFolder: () => call('saves:pickFolder'), savesOpenBackups: () => call('saves:openBackups'),
   appRestart: () => call('app:restart'), // (own build) the controller icon's second click // (own build) click on the controller icon
   padsPresent: () => call('pads:present'), // the real controllers plugged in: [{ vendor, product, style }]
   onExited: fn => ipcRenderer.on('run:exited', (e, info) => fn(info)),

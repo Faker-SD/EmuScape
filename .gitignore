@@ -65,3 +65,6 @@ renderer/models/*.glb
 !/build/
 /build/*
 !/build/windows/
+
+# (own build) the Google sign-in keys: written by the release build from GitHub secrets, never in the repo
+/main/google-client.json
