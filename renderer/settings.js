@@ -490,6 +490,8 @@ function build(){
     A("Forget all phones",()=>asking("phones")?"Press again":"Forget all","Unpairs every phone. Each one has to scan the code again to use EmuScape.",()=>twice("phones",()=>forgetPhone("all"),"Press again to forget every paired phone"),{when:()=>!!(phone&&phone.phones&&phone.phones.length),warnBtn:()=>asking("phones"),keys:"phone unpair forget"}),
   ]},
   {g:"System",id:"sys",name:"System",ic:"sys",lead:"Startup, folders and housekeeping.",rows:[
+    // (own build) Send report: straight to EmuScape's developer (GitHub Issues), with the log's last lines
+    ...(api.reportSend?[{t:"dyn",fn:()=>[A("Send a report","Send","Something not working? Say what happened and it goes to EmuScape's developer with the version and the last part of the log (no passwords).",()=>{if(window.BS_REPORT)BS_REPORT.open({where:"Settings → System"})},{ns:true,keys:"send report bug problem error feedback help developer issue"})]}]:[]),
     {t:"dyn",fn:deckRows}, // (beta.8) Linux / Steam Deck: Add EmuScape to Steam
     /* (beta.12) Linux: the desktop's autostart (Desktop Mode on a Steam Deck; Game Mode starts it from the Library) */
     {t:"toggle",label:window.bsPlatform&&bsPlatform.os==="linux"?"Start EmuScape at login":"Start EmuScape with Windows",info:window.bsPlatform&&bsPlatform.os==="linux"?"Opens the shelf when you sign in to your desktop (on a Steam Deck: Desktop Mode; in Game Mode start it from your Library).":"Boots straight into the shelf when you sign in. Pair it with Start in fullscreen for a console-style setup.",get:()=>!!(autostart&&autostart.enabled),set:setAutostart,nosave:true,keys:"autostart boot login startup",when:()=>!!api.setAutostart},

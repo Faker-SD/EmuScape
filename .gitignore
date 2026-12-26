@@ -69,3 +69,4 @@ renderer/models/*.glb
 # (own build) the Google sign-in keys: written by the release build from GitHub secrets, never in the repo
 /main/google-client.json
 /main/ss-dev.json
+/main/report-token.json

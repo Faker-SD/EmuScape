@@ -2299,6 +2299,13 @@ function inspectKey(e){
 try{let lastLong=0;new PerformanceObserver(l=>{for(const e of l.getEntries()){if(e.duration<250||performance.now()-lastLong<1000)continue;lastLong=performance.now();api.log&&api.log(`freeze watch: shelf blocked ${Math.round(e.duration)} ms (mode ${mode}${document.hidden?", hidden":""})`)}}).observe({type:"longtask",buffered:false})}catch{}
 addEventListener("error",e=>{try{api.log&&api.log(`error: ${e.message} @${(e.filename||"").split("/").pop()}:${e.lineno}`)}catch{}});
 addEventListener("unhandledrejection",e=>{try{api.log&&api.log(`rejection: ${e.reason&&(e.reason.stack||e.reason.message)||e.reason}`)}catch{}});
+// (own build) Send report: an unexpected error (here or in main) brings a card with Send report, once per kind of error
+window.bsToast=t=>toast(t); /* (own build) for the pop-ups outside this file (report-ui.js): window.toast is the toast element */
+let rpSeen=new Set(),rpAt=0;
+function offerReport(err){if(ANDROID||!window.BS_REPORT||BS_REPORT.isOpen())return;const msg=String(err||"").slice(0,1500),k=msg.split("\n")[0].slice(0,120);if(!k||rpSeen.has(k)||Date.now()-rpAt<120000)return;rpSeen.add(k);rpAt=Date.now();
+  try{noteShow({kick:"Something went wrong",title:"Send a report?",sub:"EmuScape ran into an error. A report tells the developer what happened so it can be fixed: it takes a moment.",primary:["Send report",()=>BS_REPORT.open({error:msg,where:"error card"})],secondary:["Not now",()=>{}]})}catch{}}
+if(api.onReportOffer)api.onReportOffer(x=>offerReport(x&&x.error));
+addEventListener("error",e=>{if(e&&e.message&&!/ResizeObserver|Script error/i.test(e.message)&&performance.now()>8000)offerReport(`${e.message} @${(e.filename||"").split("/").pop()}:${e.lineno}`)});
 /* ---------- insert animation: case opens, disc goes into the drive ---------- */
 const MEDIA={gc:{kind:"disc",size:.593,drive:"top"},wii:{kind:"disc",size:.889,drive:"front"},wiiu:{kind:"disc",size:.889,drive:"front"},psp:{kind:"umd",size:.606,drive:"hatch"},sw:{kind:"cart",size:.5,drive:"slot"},sw2:{kind:"cart",size:.5,drive:"slot"},n3ds:{kind:"cart",size:.5,drive:"slot"},ps3:{kind:"disc",size:.889,drive:"front"},ps4:{kind:"disc",size:.889,drive:"front"},ps5:{kind:"disc",size:.889,drive:"front"},x360:{kind:"disc",size:.889,drive:"tray"},ps2:{kind:"disc",size:.889,drive:"tray"}}; // (beta.14) discs at real size: 120 mm in a 135 mm case is .889, a GameCube's 80 mm .593, a UMD's 60 mm in the 99 mm PSP case .606 (Inspect and the museum size cards and cartridges in mm, inspect3d.js CASES)
 if(window.BS_SYSTEMS_EXTRA)Object.assign(MEDIA,BS_SYSTEMS_EXTRA.media||{});

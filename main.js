@@ -67,6 +67,7 @@ const padsense = require('./main/padsense'); // which real controllers are plugg
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
 const savesync = require('./main/savesync'); // (own build) Cloud saves: Google Drive or a folder
+const report = require('./main/report'); // (own build) Send report → the repository's Issues on GitHub
 const dolphin = require('./main/dolphin');
 const covers = require('./main/covers');
 const artstudio = require('./main/artstudio');
@@ -203,8 +204,12 @@ function log(...a) {
     fs.appendFileSync(LOG, `[${new Date().toISOString()}] ${line}\n`);
   } catch {}
 }
-process.on('uncaughtException', e => log('ERROR', e && e.stack || e));
-process.on('unhandledRejection', e => log('ERROR', e && e.stack || e));
+process.on('uncaughtException', e => { log('ERROR', e && e.stack || e); offerReport(e); });
+process.on('unhandledRejection', e => { log('ERROR', e && e.stack || e); offerReport(e); });
+// (own build) an unexpected error: the shelf offers Send report (once per kind of error, at most every 2 minutes)
+let reportOffered = new Set(), reportOfferAt = 0;
+function offerReport(e) { try { const msg = String(e && (e.stack || e.message) || e).slice(0, 1500), key = msg.split('\n')[0].slice(0, 120); if (reportOffered.has(key) || Date.now() - reportOfferAt < 120000) return; reportOffered.add(key); reportOfferAt = Date.now();
+  if (typeof alive === 'function' && alive()) win.webContents.send('report:offer', { error: msg }); } catch {} }
 log('Starting EmuScape', app.getVersion());
 if (linux.isLinux) { steamdeck.init({ log }); linuxpad.init({ log }); const d = steamdeck.info(); log('Linux start:', d.deck ? 'Steam Deck' : 'PC', '| started by Steam:', d.steam, '| Game Mode:', d.gameMode, '| options:', d.flags.join(' ') || 'none'); }
 
@@ -891,6 +896,9 @@ function watchShelf() {
 // (Chromium only reads controllers for the window in front)
 // (own build) the controller icon's second click: EmuScape starts over (the controller reading in the window stuck)
 handle('app:restart', () => { log('Restarting EmuScape (asked from the shelf)'); setTimeout(() => { try { app.relaunch(); } catch {} app.quit(); }, 200); return { ok: true }; });
+// (own build) Send report (main/report.js): what the player wrote + version, setup and the log's last lines → GitHub Issues
+handle('report:send', (o = {}) => report.send({ text: o.text, where: o.where, error: o.error }));
+handle('report:info', () => ({ key: report.hasKey() }));
 // (own build) Cloud saves (main/savesync.js)
 // which game a save belongs to, for the "which save?" question: the game being started is named by its own title
 let saveHint = null;
@@ -3400,6 +3408,7 @@ function startUp() {
   // Switch 2: builds come and go (forks get swapped often); a shelf build that's gone points at the newest one there is
   { const e = cfg.systems.sw2 && cfg.systems.sw2.emulator; if (e && !paths.isFile(emuPath(e))) nx2.builds(sw2Roots()).then(l => { const b = l.sort((a, c) => c.date - a.date)[0]; if (b && cfg.systems.sw2 && !paths.isFile(emuPath(cfg.systems.sw2.emulator))) { log('Switch 2: shelf build gone, now', b.label); applyCfg({ ...cfg, systems: { ...cfg.systems, sw2: { ...cfg.systems.sw2, emulator: b.exe } } }); } }).catch(() => {}); }
   if (cfg.ra && cfg.ra.key) { try { const raw = JSON.parse(fs.readFileSync(config.file(), 'utf8')); if (raw && raw.ra && raw.ra.key) persistCfg(cfg); } catch {} } // an older plain-text key: encrypt it now
+  report.init({ logFile: LOG, log, getCfg: () => cfg, version: () => app.getVersion(), openUrl: u => shell.openExternal(u), dataDir: app.getPath('userData') });
   savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, nameFor: (k, g) => saveNameFor(k, g), openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)

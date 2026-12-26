@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.37', date: '2026-12-25', title: 'Send report',
+    highlights: [
+      "Settings → System → Send a report: say what went wrong and it goes to EmuScape's developer with the version, your setup and the last part of the log (no passwords, emails or your Windows user name)",
+      "When EmuScape runs into an unexpected error, a card offers Send report"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.36', date: '2026-12-25', title: 'Put a save back',
     highlights: [
       "Cloud saves: Settings → Cloud saves → Saves EmuScape replaced lists every save that was replaced, by game and time, with Put back: it becomes that game's save again and goes up to the cloud",

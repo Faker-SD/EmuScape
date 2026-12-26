@@ -232,6 +232,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   onWiimote: fn => ipcRenderer.on('wiimote', (e, d) => fn(d)), // the Wii remote: { x, y, seen, b, hold } / { on }
   wmRumble: ms => ipcRenderer.send('wm:rumble', ms),
   padsReset: () => call('pads:reset'),
+  reportSend: o => call('report:send', o || {}), reportInfo: () => call('report:info'), onReportOffer: fn => ipcRenderer.on('report:offer', (e, x) => fn(x)), // (own build) Send report
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
   savesBackups: () => call('saves:backups'), savesRestore: id => call('saves:restore', { id: String(id || '') }),

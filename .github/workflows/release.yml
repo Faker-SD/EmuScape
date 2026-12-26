@@ -36,6 +36,12 @@ jobs:
         env: { SSID: '${{ secrets.SS_DEV_ID }}', SSPASS: '${{ secrets.SS_DEV_PASS }}' }
         run: |
           if [ -n "$SSID" ]; then node -e "require('fs').writeFileSync('main/ss-dev.json', JSON.stringify({ devId: process.env.SSID, devPass: process.env.SSPASS }))"; echo "ScreenScraper developer login: on"; else echo "ScreenScraper developer login: no secrets yet"; fi
+      - name: Send report key
+        if: steps.v.outputs.skip != '1'
+        shell: bash
+        env: { RTOKEN: '${{ secrets.REPORT_TOKEN }}' }
+        run: |
+          if [ -n "$RTOKEN" ]; then node -e "require('fs').writeFileSync('main/report-token.json', JSON.stringify({ token: process.env.RTOKEN }))"; echo "Send report: on"; else echo "Send report: no key yet (opens GitHub in the browser)"; fi
       - name: Build
         if: steps.v.outputs.skip != '1'
         shell: pwsh
