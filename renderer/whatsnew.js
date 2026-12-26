@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.45', date: '2026-12-26', title: 'Channels takes the whole screen',
+    highlights: [
+      "Channels is now a full light screen: pages of rounded screens, the console at the top with ‹ › to change it, and a bar at the bottom with the clock, the date and two round buttons (Settings and Find)",
+      "The mouse works again everywhere with a menu style on (Details, Settings and the other screens were blocked)"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.44', date: '2026-12-26', title: 'Channels: up and down change console again',
     highlights: [
       "In Channels, up / down at the top or bottom row change console (they did nothing, so it felt stuck)",

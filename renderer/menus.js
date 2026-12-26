@@ -10,7 +10,7 @@
 "use strict";
 window.BS_MENUS = function (A) {
   // what app.js shares: its functions, and getters for the values that change (the mode, the selection, the console…)
-  const { cur, go, play_, isGame, frontUrl, shelfFor, yearOf, PC_SRC, setInput, play, openDetails, thumb, curGame, gvTime, descFor, ANDROID } = A;
+  const { cur, go, play_, isGame, frontUrl, shelfFor, yearOf, PC_SRC, setInput, play, openDetails, thumb, curGame, gvTime, descFor, ANDROID, sysStep } = A;
   const V = A.v;
   const STYLES = ["channels", "tiles", "ribbon", "spotlight", "panels", "stack"];
   const MV = window.MV = { on: false, style: "", el: null, sig: "", selSig: "", top: null, bot: null, left: null, page: -1 };
@@ -40,11 +40,21 @@ window.BS_MENUS = function (A) {
   function build() {
     if (MV.el) return MV.el;
     const d = document.createElement("div"); d.id = "mv";
-    d.innerHTML = '<div class="mv-bg" id="mvBg"></div><div class="mv-frame"><div class="mv-head" id="mvHead"></div><div class="mv-track" id="mvTrack"></div><div class="mv-foot" id="mvFoot"></div></div>';
+    d.innerHTML = '<div class="mv-bg" id="mvBg"></div><div class="mv-frame"><div class="mv-head" id="mvHead"></div><div class="mv-track" id="mvTrack"></div><div class="mv-foot" id="mvFoot"></div></div>'
+      // channels: the whole screen is the menu: the console at the top (‹ ›), and a bar at the bottom with the clock and
+      // two round buttons (Settings, Find)
+      + '<div class="mv-chtop"><button type="button" class="mv-sys" data-a="sys-">‹</button><span class="mv-sysname" id="mvSys"></span><button type="button" class="mv-sys" data-a="sys+">›</button><span class="mv-chgame" id="mvGame"></span></div>'
+      + '<div class="mv-chbar"><svg class="mv-curve" viewBox="0 0 1600 200" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 40 H250 C330 40 340 78 420 78 H1180 C1260 78 1270 40 1350 40 H1600 V200 H0 Z"/><path class="s" d="M0 40 H250 C330 40 340 78 420 78 H1180 C1260 78 1270 40 1350 40 H1600"/></svg>'
+      + '<button type="button" class="mv-pod l" data-a="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>'
+      + '<div class="mv-clock"><div class="mv-time" id="mvTime"></div><div class="mv-date" id="mvDate"></div></div>'
+      + '<button type="button" class="mv-pod r" data-a="find" title="Find a game"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5.5 5.5"/></svg></button></div>';
     document.body.append(d); MV.el = d;
     d.addEventListener("click", e => {
       if (V.mode !== "browse") return; const t = e.target.closest("[data-k]"), b = e.target.closest("[data-a]");
-      if (b) { setInput("mouse"); if (b.dataset.a === "play") play(); else if (b.dataset.a === "details") openDetails(); else if (b.dataset.a === "prev" || b.dataset.a === "next") page(b.dataset.a === "next" ? 1 : -1); return; }
+      if (b) { setInput("mouse"); const a = b.dataset.a;
+        if (a === "play") play(); else if (a === "details") openDetails(); else if (a === "prev" || a === "next") page(a === "next" ? 1 : -1);
+        else if (a === "sys-" || a === "sys+") sysStep(a === "sys+" ? 1 : -1); else if (a === "settings") { try { window.Setup && Setup.open(); } catch {} } else if (a === "find") { try { window.BS_FIND && BS_FIND.open(); } catch {} }
+        return; }
       if (t) { setInput("mouse"); const k = +t.dataset.k; if (k !== V.sel) { go(k); play_("tick", { dir: 1 }); } else play(); }
     });
     return d;
@@ -79,7 +89,7 @@ window.BS_MENUS = function (A) {
     // name and facts
     const head = el.querySelector("#mvHead"), foot = el.querySelector("#mvFoot"), name = g ? label(g) : ((cur() && cur().name) || "");
     const played = g && isGame(g) && (g.kind === "rom" || g.kind === "steam") ? gvTime(g) : "";
-    if (MV.style === "channels") { head.innerHTML = ""; foot.innerHTML = `<div class="mv-ch-name">${esc(name)}</div><div class="mv-ch-meta">${esc(meta(g || {}))}</div>`; }
+    if (MV.style === "channels") { head.innerHTML = ""; foot.innerHTML = ""; const c = cur(), n = (c && c.items || []).filter(isGame).length; el.querySelector("#mvSys").textContent = ((c && c.name) || "") + (n ? `  ·  ${n}` : ""); el.querySelector("#mvGame").textContent = g && isGame(g) ? name : ""; }
     else if (MV.style === "tiles") { head.innerHTML = `<div class="mv-title">${esc(name)}</div>`; foot.innerHTML = `<div class="mv-round"><button type="button" data-a="details" title="Details">⋯</button><button type="button" data-a="play" title="Play">▶</button></div>`; }
     else {
       const desc = g && isGame(g) ? (descFor(g) || "") : "";
@@ -107,6 +117,9 @@ window.BS_MENUS = function (A) {
     const tb = document.documentElement.classList.contains("tb-left") && document.getElementById("tabs"); const l = tb && tb.getClientRects().length ? Math.round(tb.getBoundingClientRect().right + 10) : 0; if (l !== MV.left) { MV.left = l; MV.el.style.setProperty("--mv-left", l + "px"); }
     const h = document.querySelector(".hints,#hints"); const hb = h && h.getClientRects().length ? Math.round(innerHeight - h.getBoundingClientRect().top + 10) : 84; if (hb !== MV.bot) { MV.bot = hb; MV.el.style.setProperty("--mv-bot", hb + "px"); }
   }
+  function clock() { if (!MV.el || MV.style !== "channels") return; const d = new Date(), t = MV.el.querySelector("#mvTime"), dt = MV.el.querySelector("#mvDate");
+    const tt = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" }).replace(/\s?[AP]\.?M\.?$/i, ""), dd = d.toLocaleDateString([], { weekday: "short", month: "numeric", day: "numeric" });
+    if (t.textContent !== tt) t.textContent = tt; if (dt.textContent !== dd) dt.textContent = dd; }
   function tick() {
     const st = wanted(), H = document.documentElement;
     if (!!st !== MV.on || (st && st !== MV.style)) {
@@ -119,6 +132,7 @@ window.BS_MENUS = function (A) {
     const vis = V.mode === "browse"; MV.el.classList.toggle("show", vis); H.classList.toggle("mv-show", vis);
     const c = cur(), sig = MV.style + "|" + V.sysIdx + "|" + (c && c.items ? c.items.length + ":" + c.items.map(g => g.id).join(",").length : 0) + "|" + V.shelves.length + "|" + (c && c.items && c.items[0] && c.items[0].id);
     if (sig !== MV.sig) { MV.sig = sig; render(); } else selUpdate(false);
+    clock();
   }
   addEventListener("resize", () => { MV.selSig = ""; });
   setInterval(tick, 90);

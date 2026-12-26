@@ -5891,7 +5891,7 @@ function gvToggle(){if(!cfgInfo||mode!=="browse")return;cfgInfo.config.ui.view=c
 setInterval(gvTick,90);
 // the faces the generated covers use (bundled in fonts/, linked from index.html) — so covers never bake in fallback fonts
 // (own build) Menu styles (menus.js): handed what they draw from
-try{if(window.BS_MENUS)BS_MENUS({cur,go,play_,isGame,frontUrl,shelfFor,yearOf,PC_SRC,setInput,play,openDetails,thumb,curGame,gvTime,descFor,ANDROID,
+try{if(window.BS_MENUS)BS_MENUS({cur,go,play_,isGame,frontUrl,shelfFor,yearOf,PC_SRC,setInput,play,openDetails,thumb,curGame,gvTime,descFor,ANDROID,sysStep,
   v:{get cfgInfo(){return cfgInfo},get mode(){return mode},get sel(){return sel},get sysIdx(){return sysIdx},get shelves(){return shelves}}})}catch(e){console.error("menus",e)}
 const ready=document.fonts&&document.fonts.load?Promise.all(["Lilita One","Bungee","Audiowide"].map(f=>document.fonts.load(`40px "${f}"`))):Promise.resolve();
 Promise.race([ready,new Promise(r=>setTimeout(r,2500))]).then(start,start);
