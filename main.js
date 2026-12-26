@@ -66,6 +66,7 @@ const wiimote = require('./main/wiimote'); // the Wii remote on the shelf (throu
 const padsense = require('./main/padsense'); // which real controllers are plugged in (button prompts)
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
+const ds4helper = require('./main/ds4helper'); // (own build) PlayStation / Nintendo pads in PC games outside Steam
 const padfollow = require('./main/padfollow'); // (own build) Dolphin's player 1 follows the controller plugged in
 const savefinder = require('./main/savefinder'); // (own build) where a PC game keeps its saves (Cloud saves)
 const savesync = require('./main/savesync'); // (own build) Cloud saves: Google Drive or a folder
@@ -663,6 +664,7 @@ function onExit(info) {
     setTimeout(() => ra.recent(since).then(list => { if (list.length && alive()) win.webContents.send('ra:unlocks', list); }).catch(e => log('RA recent', e.message)), 4000);
   }
   if (lastLaunch && runKind === 'game' && process.platform === 'win32' && cfg.ui.padFollow !== false) dolphinPadFollow(lastLaunch.systemId, lastLaunch.exe, 'after').catch(() => {}); // (own build) its controller setup remembered
+  if (runKind === 'app') ds4helper.after(); // (own build) DS4Windows closed after a PC game, if EmuScape opened it
   if (pcRunId) { if ((runKind === 'app' || runKind === 'watch') && !(info && (info.failedToStart || info.quick))) savesync.afterPc(pcRunId); pcRunId = null; } // (own build) Cloud saves: a PC game's save folder up
   if (lastLaunch && runKind === 'game' && !(info && (info.failedToStart || info.quick))) savesync.afterGame(lastLaunch.systemId, lastLaunch.exe || undefined); // (own build) Cloud saves: this game's saves up, in the background
   lastLaunch = null;
@@ -916,6 +918,11 @@ function askSaves(conflicts, when) {
     try { if (win.isMinimized()) win.restore(); win.focus(); } catch {} win.webContents.send('saves:ask', { id, when, conflicts }); });
 }
 handle('saves:answer', ({ id, answers } = {}) => { const f = askWait.get(id); if (f) f(answers && typeof answers === 'object' ? answers : null); return true; });
+// (own build) DS4Windows around a PC game started with its own program (main/ds4helper.js)
+async function ds4Before() { if (process.platform !== 'win32') return; try { const pads = await Promise.race([padsense.list(), new Promise(r => setTimeout(() => r(null), 2500))]); await ds4helper.before(cfg, pads || []); } catch (e) { log('DS4Windows failed', e.message); } }
+handle('ds4:status', () => ds4helper.status(cfg));
+handle('ds4:install', async () => { const r = await ds4helper.install(s => { try { win && win.webContents.send('ds4:step', s); } catch {} }); return { ...r, status: ds4helper.status(cfg) }; });
+handle('ds4:open', () => { ds4helper.open(false); return true; });
 // (own build) Dolphin's player 1 follows the controller plugged in (main/padfollow.js): before a GameCube / Wii game, and
 // after it to remember the setup. The pads: padsense (2.5 s at most; none known → nothing changes)
 const dolphinCfgDir = exe => { try { const d = emucfg.dolphinUserDirs(exe).find(x => fs.existsSync(path.join(x, 'Config', 'GCPadNew.ini')) || fs.existsSync(path.join(x, 'Config', 'WiimoteNew.ini'))); return d ? path.join(d, 'Config') : ''; } catch { return ''; } };
@@ -2219,7 +2226,7 @@ const STORE_NAME = { epic: 'Epic Games', ubisoft: 'Ubisoft', ea: 'EA', xbox: 'Xb
 handle('launch:pc', async ({ id }) => { coversForGame(); /* (beta.14) */
   await pcSavesBefore(id); // (own build) Cloud saves: a PC game with a save folder gets its newer saves first
   // (own build) Details → Program: the program you picked, started from its own folder like a custom game (Steam's too)
-  const ovx = exeOverride(id); if (ovx) { const t = pcTitleOf(id, 'Game'); busyCheck();
+  const ovx = exeOverride(id); if (ovx) { const t = pcTitleOf(id, 'Game'); busyCheck(); await ds4Before(); // (own build) a PlayStation / Nintendo pad shown to the game as an Xbox one
     launching = true; try { await taskbarHide(); } finally { launching = false; }
     let r; try { r = launcher.launchApp(ovx, onExit, launcher.buildArgs('', '')); } catch (e) { taskbarShow('the game did not start'); throw e; } runKind = 'app'; pendingPower = null; launcher.setRunningName(t); log('PC launch (its own program):', t, ovx);
     if (cfg.ui.homeMenu !== false) homemenu.begin({ systemId: 'pc', exe: ovx, systemName: 'PC', title: t, hotkeys: {} });
@@ -2237,6 +2244,7 @@ handle('launch:pc', async ({ id }) => { coversForGame(); /* (beta.14) */
   if (!paths.isFile(g.exe)) throw new Error(`${g.title} isn't at ${g.exe} any more. ${g.source === 'quiver' ? 'Check it in Quiver Launcher.' : g.source === 'gog' ? 'Check it in GOG Galaxy.' : 'Remove it in Settings → Custom games and add it again.'}`);
   busyCheck();
   launching = true; try { await taskbarHide(); } finally { launching = false; } // (beta.6)
+  await ds4Before(); // (own build) DS4Windows for a PlayStation / Nintendo pad
   let r; try { r = launcher.launchApp(g.exe, onExit, launcher.buildArgs(g.args || '', '')); } catch (e) { taskbarShow('the game did not start'); throw e; } runKind = 'app'; pendingPower = null; launcher.setRunningName(g.title); log('PC launch:', g.source, g.title);
   if (cfg.ui.homeMenu !== false) homemenu.begin({ systemId: 'pc', exe: g.exe, systemName: g.source === 'quiver' ? 'Quiver' : g.source === 'gog' ? 'GOG' : 'Custom', title: g.title, hotkeys: {} });
   if (seamless.on()) historyTrack(g.id); // (beta.12, Seamless play: its playtime too)
@@ -3514,6 +3522,7 @@ function startUp() {
   if (cfg.ra && cfg.ra.key) { try { const raw = JSON.parse(fs.readFileSync(config.file(), 'utf8')); if (raw && raw.ra && raw.ra.key) persistCfg(cfg); } catch {} } // an older plain-text key: encrypt it now
   report.init({ logFile: LOG, log, getCfg: () => cfg, version: () => app.getVersion(), openUrl: u => shell.openExternal(u), dataDir: app.getPath('userData') });
   padfollow.init({ dataDir: app.getPath('userData'), log });
+  ds4helper.init({ dataDir: app.getPath('userData'), log, emuinstall });
   savesync.init({ dataDir: app.getPath('userData'), log, getCfg: () => cfg, emuPath, safeStorage, nameFor: (k, g) => saveNameFor(k, g), openUrl: u => shell.openExternal(u), notify: s => { if (alive()) win.webContents.send('saves:status', s); } });
   covers.init(app.getPath('userData'), log); require('./main/steamgrid').init({ dataDir: app.getPath('userData'), log, key: () => (cfg && cfg.keys && cfg.keys.steamgriddb) || '' }); require('./main/screenscraper').init({ dataDir: app.getPath('userData'), log, creds: () => { const k = (cfg && cfg.keys) || {}; return { user: k.ssUser || '', pass: k.ssPass || '', devId: k.ssDevId || '', devPass: k.ssDevPass || '' }; } }); initArtStudio(); initManualStudio(); // (SteamGridDB: the Art Studio's optional poster source)
   commercials.init({ log, dir: path.join(app.getPath('userData'), 'commercials'), memoFile: path.join(app.getPath('userData'), 'commercials.json'), fetchBuf: async url => { const r = await net.fetch(url, { signal: AbortSignal.timeout(30000) }); /* (beta.10: a stalled answer gives up) */ if (r.status === 404) return null; if (!r.ok) throw new Error('archive.org answered ' + r.status); return Buffer.from(await r.arrayBuffer()); }, // (busy / down: a failure, so no game is noted as "no ad" for a month)

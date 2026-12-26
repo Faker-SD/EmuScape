@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.48', date: '2026-12-26', title: 'Your PlayStation or Nintendo pad in any PC game',
+    highlights: [
+      "PC games opened with their own program (not through Steam) often only understand Xbox controllers: Settings → Controls → Get DS4Windows",
+      "EmuScape downloads DS4Windows (free) and opens it before those games when a DualSense, DualShock or Switch Pro is on, so the game sees an Xbox controller; it closes it after",
+      "The first time, DS4Windows offers to install its driver (ViGEmBus): say yes",
+      "\"Emulators use the controller you have on\" is now on the Controls page (it was hidden under More options)"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.47', date: '2026-12-26', title: 'The top bar shows in every menu style',
     highlights: [
       "Ribbon, Spotlight, Panels, Stack and Tiles covered the top bar: the consoles, the clock and the Settings button now show in all of them",

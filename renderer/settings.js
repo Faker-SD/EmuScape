@@ -419,6 +419,7 @@ function build(){
     H("Quit combo"),
     T("Quit combo","ui.quitCombo",true,"Hold these buttons about a second while a game runs to close the emulator and come back; hold them on the shelf to quit EmuScape."),
     ...((window.bsPlatform&&bsPlatform.os||"windows")==="windows"?[T("Emulators use the controller you have on","ui.padFollow",true,"Before a GameCube, Wii, Switch or Switch 2 game, if Dolphin or Eden / lichii is set to a controller that isn't on (yesterday's Switch Pro), player 1 moves to the one you have on now, with the buttons you set up for it before. PCSX2 and the others already use whichever controller is on.",{keys:"controller dolphin eden lichii switch dualsense change pad follow"})]:[]),
+    ...((window.bsPlatform&&bsPlatform.os||"windows")==="windows"?[{t:"dyn",fn:ds4Rows}]:[]), /* (own build) DS4Windows for PC games outside Steam */
     {t:"choice",label:"Buttons to hold",when:()=>gp("ui.quitCombo")!==false,opts:comboOpts,...bindv("ui.quitComboKeys","l3+r3"),set:v=>{sp("ui.quitComboKeys",v);sp("ui.quitComboChosen",true)},info:"The buttons for the quit combo. They're the same buttons by position on every pad.",keys:"quit combo exit close game hold l3 r3 lb rb start back select plus minus options share"},
   ]},
   // (1.80) Box art first: the summary in the heading, Art Studio as the page's first row (with the games that have no cover)
@@ -588,6 +589,7 @@ function regroup(S){
       M("Emulator setup","pad-emusetup","Your controller, the Home menu's hotkeys and a BIOS folder set up in each emulator, all at once.","EmuScape sets each emulator up the way the shelf works best: your controller as player 1, the Home menu's hotkeys, one BIOS folder. Everything is backed up first; each console's own page has Undo.",[{t:"dyn",fn:emuAllRows}],
         {keys:"emulator setup set up configure controller pad mapping hotkeys bios automatic easy",ns:true,when:()=>!!api.emuSetupStatus,sub:()=>emuAllSub()}),
       M("Emulator controls","pad-emuctl","Open each emulator to change its own controls, and swap A/B in the Switch emulators.","Each emulator keeps its own controls. Open one here, change them inside it and close it: you come back to EmuScape. The Switch emulators can also have A/B and X/Y swapped in one press.",emuCtlRows(),{keys:"emulator controls input mapping buttons remap edit swap a b",ns:true}),
+      ...all("pad","Emulators use the controller you have on"),dynOf("pad",0), /* (own build) on the page: the controller follow switch and DS4Windows for PC games outside Steam */
       H("Leaving a game"),...all("pad","Quit combo","Buttons to hold","Home menu","Home menu keeps the controller")];
     const mo=more("pad",[...all("pad","Scroll speed","Wii remote","Home menu layout"),...rest("pad")]);
     if(ph)rows.push(H(""),M("Phone companion","pad-phone","Your phone as a remote and keyboard: browse, start a game, read its manual.",ph.lead,whole("phone"),{ns:true,keys:"phone mobile remote companion qr pair wifi app",dot:ph.dot}));
@@ -1253,6 +1255,17 @@ async function svAddPc(ids){if(SV.pcAdd||!ids.length)return;SV.pcAdd=true;render
     toast(y&&y.error?"Cloud saves: "+y.error:`${r.added} game${r.added===1?"":"s"} backed up${y&&(y.up||y.down)?` · ${y.up||0} up, ${y.down||0} down`:""}`);await svFindPc()}
   catch(e){toast(errMsg(e))}finally{SV.pcAdd=false;render()}}
 async function svPickPc(x){try{const r=await api.gameSaveFolder(x.id,false);if(!r||r.canceled)return;if(r.games)cfg.games=r.games;toast(`${x.title}'s saves are backed up`);await svFindPc()}catch(e){toast(errMsg(e))}}
+// (own build) PC games that don't go through Steam (Details → Program, games added by hand) get no help with a PlayStation or
+// Nintendo pad; DS4Windows shows it to them as an Xbox controller. EmuScape downloads it and opens / closes it around them.
+const DS={st:null,step:null,busy:false,asked:false};
+function ds4Rows(){const R=[];if(!api.ds4Status)return R;
+  if(!DS.asked){DS.asked=true;api.ds4Status().then(x=>{DS.st=x;render()}).catch(()=>{});if(api.onDs4Step)api.onDs4Step(x=>{DS.step=x;render()})}
+  const st=DS.st;if(!st)return R;
+  const stepTxt=()=>{const x=DS.step;if(!x)return"Getting it…";return x.phase==="downloading"?`Downloading ${x.pct>=0?x.pct+"%":"…"}`:x.phase==="unpacking"?"Unpacking…":"Finding it…"};
+  if(!st.installed)R.push(A("PlayStation / Nintendo pad in PC games outside Steam",()=>DS.busy?stepTxt():"Get DS4Windows","Games opened with their own program (not through Steam) often understand only Xbox controllers. DS4Windows (free) shows your DualSense or Switch Pro to them as an Xbox controller; EmuScape opens it for those games and closes it after. The first time, DS4Windows offers to install its driver: say yes.",async()=>{if(DS.busy)return;DS.busy=true;DS.step=null;render();try{const r=await api.ds4Install();DS.st=r.status;toast("DS4Windows is ready: install its driver (ViGEmBus) in the window it opened")}catch(e){toast(errMsg(e))}finally{DS.busy=false;render()}},{keys:"ds4windows dualsense ps5 ps4 switch pro xbox controller pc game steam input red dead"}));
+  else{R.push(T("Open DS4Windows for PC games outside Steam","ui.ds4Auto",true,"Before a PC game opened with its own program, with a PlayStation or Nintendo pad on, EmuScape opens DS4Windows (your pad shows as an Xbox controller) and closes it when the game ends.",{keys:"ds4windows dualsense ps5 ps4 switch pro xbox controller pc game steam input"}));
+    R.push(A("DS4Windows"+(st.version?" "+st.version:""),"Open","Its settings, profiles and driver (ViGEmBus).",()=>api.ds4Open().catch(e=>toast(errMsg(e))),{ns:true,keys:"ds4windows open"}))}
+  return R}
 async function svOneGame(g){if(SV.gameBusy)return;SV.gameBusy=g.id;render();
   try{let r=await api.savesSyncGame(g.id);
     if(r&&r.conflicts&&r.conflicts.length&&window.BS_SAVEASK){const a=await BS_SAVEASK.open(r.conflicts.map(c=>({...c,name:c.name||g.title})));if(a){const r2=await api.savesResolve(a);r={...r2,whole:r.whole,up:(r.up||0)+(r2.up||0),down:(r.down||0)+(r2.down||0)}}}

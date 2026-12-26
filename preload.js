@@ -235,6 +235,10 @@ contextBridge.exposeInMainWorld('boxshelf', {
   reportSend: o => call('report:send', o || {}), reportInfo: () => call('report:info'), onReportOffer: fn => ipcRenderer.on('report:offer', (e, x) => fn(x)), // (own build) Send report
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  ds4Status: () => call('ds4:status'),
+  ds4Install: () => call('ds4:install'),
+  ds4Open: () => call('ds4:open'),
+  onDs4Step: fn => ipcRenderer.on('ds4:step', (e, s) => fn(s)),
   gameFindSaves: id => call('game:findSaves', { id: String(id || '') }),
   savesFindPc: () => call('saves:findPc'),
   savesAddPc: ids => call('saves:addPc', { ids: Array.isArray(ids) ? ids.map(String) : [] }),

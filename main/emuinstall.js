@@ -225,8 +225,27 @@ function install(id, names, onStep) {
   queue = job.catch(() => {}); // one at a time: several large downloads at once only slowed each other
   return job.catch(err => { log('Emulator installer:', e.id, 'failed:', err.message); throw err; });
 }
+// (own build) a tool EmuScape uses (DS4Windows): newest release, downloaded and unpacked into its folder (over the old copy)
+function getTool(e, dest, onStep) {
+  if (busy.has(e.id)) return Promise.reject(new Error(e.id + ' is already being downloaded.'));
+  const step = (phase, pct, extra) => { const s = { id: e.id, phase, pct: pct == null ? -1 : pct, ...(extra || {}) }; busy.set(e.id, s); try { onStep && onStep(s); } catch {} };
+  const tmp = dest + '.download';
+  return (async () => {
+    try {
+      step('finding'); const a = await latest(e); log('Tool download:', e.id, a.version || '', a.url);
+      fs.mkdirSync(tmp, { recursive: true }); const file = path.join(tmp, a.file.replace(/[^\w.\-]+/g, '_'));
+      step('downloading', 0, { version: a.version }); await download(a.url, file, p => step('downloading', p, { version: a.version }));
+      step('unpacking', null, { version: a.version }); const x = path.join(tmp, 'x'); await unpack(file, x);
+      const src = rootOf(x); if (!findExe(src, e.exe)) throw new Error(`${e.id}'s program wasn't in the download`);
+      fs.mkdirSync(dest, { recursive: true }); fs.cpSync(src, dest, { recursive: true, force: true });
+      const exe = findExe(dest, e.exe); if (!exe) throw new Error(`${e.id} was unpacked but its program wasn't found`);
+      fs.writeFileSync(verFile(dest), JSON.stringify({ version: a.version, file: a.file, url: a.url, at: Date.now() }, null, 1));
+      log('Tool download:', e.id, 'ready at', exe); return { id: e.id, version: a.version, exe };
+    } finally { try { fs.rmSync(tmp, { recursive: true, force: true }); } catch {} busy.delete(e.id); }
+  })().catch(err => { log('Tool download:', e.id, 'failed:', err.message); throw err; });
+}
 const checked = new Map();
 async function check(id, force) { const e = byId(id); if (!e) throw new Error('Unknown emulator.'); const c = checked.get(id); if (!force && c && Date.now() - c.at < 3600e3) return c.r;
   const a = await latest(e), r = { id, version: a.version, file: a.file }; checked.set(id, { at: Date.now(), r }); return r; }
 
-module.exports = { init, setRoots, status, install, check, CATALOG, _pickAsset: pickAsset, _latest: latest, _findExe: findExe, _rootOf: rootOf };
+module.exports = { init, setRoots, status, install, check, getTool, CATALOG, _pickAsset: pickAsset, _latest: latest, _findExe: findExe, _rootOf: rootOf };
