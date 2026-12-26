@@ -54,7 +54,7 @@ function retroarchPlaces(exe) {
 function dolphinPlaces(exe) {
   let dirs = []; try { dirs = require('./emucfg').dolphinUserDirs(exe); } catch {}
   if (!WIN) dirs.push(path.join(XDG_DATA, 'dolphin-emu'), path.join(HOME, '.var', 'app', 'org.DolphinEmu.dolphin-emu', 'data', 'dolphin-emu'));
-  const root = first(dirs); return root ? [{ key: 'dolphin', label: 'Dolphin', root, rules: ['GC/**', 'Wii/title/*/*/data/**', 'StateSaves/**'], grp: r => /^Wii\//i.test(r) ? 4 : 0 }] : [];
+  const root = first(dirs); return root ? [{ key: 'dolphin', label: 'Dolphin', root, rules: ['GC/*/**', 'Wii/title/00010000/*/data/**', 'Wii/title/00010001/*/data/**', 'Wii/title/00010004/*/data/**', 'StateSaves/**'], grp: r => /^Wii\//i.test(r) ? 4 : 0 }] : []; // (game saves only: not the Wii menu's own files or GC/SRAM.raw, rewritten at every start)
 }
 
 function cemuPlaces(exe) {

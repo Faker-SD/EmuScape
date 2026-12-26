@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.35', date: '2026-12-25', title: 'Cloud saves tell game versions apart',
+    highlights: [
+      "Cloud saves: the \"two different saves\" question shows a Wii or GameCube game's version (\"R7PE, USA\" or \"R7PP, Europe\"): two regions of a game keep separate saves",
+      "Dolphin: only game saves are backed up, not the Wii menu's own files that change at every start (they could ask for a choice for nothing)"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.34', date: '2026-12-25', title: 'Cloud saves find EmuDeck\'s saves',
     highlights: [
       "Cloud saves: saves in folders that EmuDeck links to its own Emulation folder (Dolphin's Wii and GameCube saves, save states…) are backed up too; they were skipped before"

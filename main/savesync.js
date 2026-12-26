@@ -135,6 +135,13 @@ async function keepBackup(place, rel, runStamp) {
 function pruneBackups(key) { const d = path.join(dataDir, 'backups', key); try { const runs = fs.readdirSync(d).sort(); for (const r of runs.slice(0, Math.max(0, runs.length - 15))) fs.rmSync(path.join(d, r), { recursive: true, force: true }); } catch {} }
 
 // dir: 'pull' (before a game), 'push' (after it), 'both' (Sync now). → { up, down }
+// (own build) a Wii / GameCube save's disc id and region, so two versions of one game can be told apart ("· R7PE, USA")
+function regionOf(key, g) {
+  if (key !== 'dolphin') return ''; const m = /Wii\/title\/0001000[014]\/([0-9a-f]{8})/i.exec(g); let id = '';
+  if (m) { id = Buffer.from(m[1], 'hex').toString('latin1'); if (!/^[A-Z0-9]{4}$/.test(id)) return ''; } else { const n = /^\d\d-([A-Z0-9]{4})-/.exec(g.split('/').pop()); if (n) id = n[1]; else return ''; }
+  const R = { E: 'USA', P: 'Europe', J: 'Japan', K: 'Korea', D: 'Germany', F: 'France', S: 'Spain', I: 'Italy', U: 'Australia', X: 'Europe', Y: 'Europe' };
+  return ` · ${id}${R[id[3]] ? ', ' + R[id[3]] : ''}`;
+}
 async function syncPlace(be, place, dir, deadline, progress = () => {}, only = null) {
   const st = loadState(), base = st.places[place.key] || (st.places[place.key] = {});
   const local = await places.scan(place), man = await be.manifest(place.key), remote = man.files;
@@ -147,7 +154,7 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}, only = n
   const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])].filter(pick);
   for (const rel of all) { const L = local[rel], R = remote[rel], B = base[rel];
     if (L && R && !same(L, R) && !same(L, B) && !same(R, B)) { const g = places.groupOf(place, rel), id = place.key + '|' + g;
-      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: nameFor(place.key, g) || places.groupName(g), local: 0, cloud: 0, dev: '', at: Date.now() };
+      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: (nameFor(place.key, g) || places.groupName(g)) + regionOf(place.key, g), local: 0, cloud: 0, dev: '', at: Date.now() };
       c.local = Math.max(c.local, L.m); c.cloud = Math.max(c.cloud, R.m); c.dev = R.dev || c.dev; clash.set(id, c); } }
   const used = new Set();
   // what to do with each file, decided first (so the progress can say "340 / 1200")
