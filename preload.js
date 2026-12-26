@@ -234,6 +234,7 @@ contextBridge.exposeInMainWorld('boxshelf', {
   padsReset: () => call('pads:reset'),
   // (own build) Cloud saves
   savesStatus: () => call('saves:status'), savesSet: o => call('saves:set', o || {}), savesSignIn: () => call('saves:signIn'), savesSignOut: () => call('saves:signOut'),
+  savesBackups: () => call('saves:backups'), savesRestore: id => call('saves:restore', { id: String(id || '') }),
   savesSyncGame: id => call('saves:syncGame', { id: String(id || '') }), savesGames: () => call('saves:games'),
   savesAnswer: (id, answers) => call('saves:answer', { id, answers }), savesResolve: answers => call('saves:resolve', answers || {}),
   savesSync: () => call('saves:sync'), savesPickFolder: () => call('saves:pickFolder'), savesOpenBackups: () => call('saves:openBackups'),

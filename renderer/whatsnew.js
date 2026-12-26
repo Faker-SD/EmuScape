@@ -6,6 +6,14 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.36', date: '2026-12-25', title: 'Put a save back',
+    highlights: [
+      "Cloud saves: Settings → Cloud saves → Saves EmuScape replaced lists every save that was replaced, by game and time, with Put back: it becomes that game's save again and goes up to the cloud",
+      "Games whose title EmuScape doesn't know show as \"Wii game R7PE · USA\" or \"Switch game 0100…\" instead of a bare code"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.35', date: '2026-12-25', title: 'Cloud saves tell game versions apart',
     highlights: [
       "Cloud saves: the \"two different saves\" question shows a Wii or GameCube game's version (\"R7PE, USA\" or \"R7PP, Europe\"): two regions of a game keep separate saves",

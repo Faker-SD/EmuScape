@@ -135,6 +135,9 @@ async function keepBackup(place, rel, runStamp) {
 function pruneBackups(key) { const d = path.join(dataDir, 'backups', key); try { const runs = fs.readdirSync(d).sort(); for (const r of runs.slice(0, Math.max(0, runs.length - 15))) fs.rmSync(path.join(d, r), { recursive: true, force: true }); } catch {} }
 
 // dir: 'pull' (before a game), 'push' (after it), 'both' (Sync now). → { up, down }
+// a readable name for a game's saves when EmuScape doesn't know its title: "Wii game R7PE · USA", "Switch game 0100…"
+function niceName(key, g) { const r = regionOf(key, g); if (r) return (/^Wii\//i.test(g) ? 'Wii game' : 'GameCube game') + r.replace(/^ · /, ' ').replace(/, /, ' · ');
+  const last = places.groupName(g); if (/^0100[0-9a-f]{12}$/i.test(last)) return 'Switch game ' + last.toUpperCase(); return last; }
 // (own build) a Wii / GameCube save's disc id and region, so two versions of one game can be told apart ("· R7PE, USA")
 function regionOf(key, g) {
   if (key !== 'dolphin') return ''; const m = /Wii\/title\/0001000[014]\/([0-9a-f]{8})/i.exec(g); let id = '';
@@ -154,7 +157,7 @@ async function syncPlace(be, place, dir, deadline, progress = () => {}, only = n
   const all = [...new Set([...Object.keys(local), ...Object.keys(remote)])].filter(pick);
   for (const rel of all) { const L = local[rel], R = remote[rel], B = base[rel];
     if (L && R && !same(L, R) && !same(L, B) && !same(R, B)) { const g = places.groupOf(place, rel), id = place.key + '|' + g;
-      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: (nameFor(place.key, g) || places.groupName(g)) + regionOf(place.key, g), local: 0, cloud: 0, dev: '', at: Date.now() };
+      const c = clash.get(id) || { id, key: place.key, label: place.label, group: g, name: nameFor(place.key, g) ? nameFor(place.key, g) + regionOf(place.key, g) : niceName(place.key, g), local: 0, cloud: 0, dev: '', at: Date.now() };
       c.local = Math.max(c.local, L.m); c.cloud = Math.max(c.cloud, R.m); c.dev = R.dev || c.dev; clash.set(id, c); } }
   const used = new Set();
   // what to do with each file, decided first (so the progress can say "340 / 1200")
@@ -261,6 +264,35 @@ async function syncGame(systemId, exe, match = {}) {
   const r = await runOn(list, 'both', 'this game', 0, found ? only : null);
   return r ? { ...r, whole: !found } : r;
 }
+// (own build) the saves EmuScape replaced (backups\<place>\<when>\…), one entry per game and time, newest first, and
+// putting one back: its files return to the emulator's folder (what's there now is kept as a backup first), then go up
+async function listFiles(dir, rel = '', out = [], depth = 0) { let ents = []; try { ents = await fs.promises.readdir(dir, { withFileTypes: true }); } catch { return out; }
+  for (const e of ents) { const r = rel ? rel + '/' + e.name : e.name; if (e.isDirectory()) { if (depth < 14) await listFiles(path.join(dir, e.name), r, out, depth + 1); } else if (e.isFile()) out.push(r); } return out; }
+async function backups() {
+  const root = path.join(dataDir, 'backups'), out = [], known = new Map(allPlaces().map(p => [p.key, p]));
+  let keys = []; try { keys = await fs.promises.readdir(root); } catch { return out; }
+  for (const key of keys) { const place = known.get(key) || { key, label: key }; let runs = []; try { runs = await fs.promises.readdir(path.join(root, key)); } catch { continue; }
+    for (const run of runs) { const files = await listFiles(path.join(root, key, run)), groups = new Map();
+      for (const rel of files) { const g = places.groupOf(place, rel); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(rel); }
+      const m = /^(\d{4})-(\d\d)-(\d\d)-(\d\d)-(\d\d)-(\d\d)/.exec(run), at = m ? Date.UTC(+m[1], m[2] - 1, +m[3], +m[4], +m[5], +m[6]) : 0;
+      for (const [g, list] of groups) out.push({ id: key + '|' + run + '|' + g, key, run, group: g, label: place.label, name: niceName(key, g), files: list.length, at, cloud: /cloud copy/.test(run) }); } }
+  return out.sort((a, b) => b.at - a.at).slice(0, 300);
+}
+async function restore(id) {
+  const [key, run, ...rest] = String(id || '').split('|'), group = rest.join('|');
+  if (!key || !run || /[\\/]|\.\./.test(key + run)) throw new Error('That backup isn\'t there.');
+  const place = allPlaces().find(p => p.key === key); if (!place) throw new Error('Set up that emulator first: EmuScape doesn\'t know where its saves go on this PC.');
+  const src = path.join(dataDir, 'backups', key, run), files = (await listFiles(src)).filter(r => places.groupOf(place, r) === group);
+  if (!files.length) throw new Error('That backup isn\'t there.');
+  const now = stamp() + ' (before putting back)';
+  for (const rel of files) { const dst = path.join(place.root, safeRel(rel));
+    if (fs.existsSync(dst)) { const bk = path.join(dataDir, 'backups', key, now, safeRel(rel)); await fs.promises.mkdir(path.dirname(bk), { recursive: true }); await fs.promises.copyFile(dst, bk); }
+    await fs.promises.mkdir(path.dirname(dst), { recursive: true }); await fs.promises.copyFile(path.join(src, safeRel(rel)), dst);
+    const t = Math.floor(Date.now() / 1000); try { await fs.promises.utimes(dst, t, t); } catch {} } // dated now: the copy put back is the newest, so it goes up
+  log('Cloud saves: put back', key, run, group, files.length, 'file(s)');
+  const r = enabled() ? await runOn([place], 'push', 'put back', 0, (p, rel, g) => String(g || places.groupOf(p, rel)) === group) : null;
+  return { files: files.length, up: r ? r.up : 0 };
+}
 // the games waiting for a choice, and the choice itself: { id: 'local' | 'cloud' } → applied at once (that place synced)
 function conflicts() { return Object.values(loadState().conflicts || {}).sort((a, b) => a.label.localeCompare(b.label) || a.name.localeCompare(b.name)); }
 async function resolve(answers = {}) {
@@ -278,4 +310,4 @@ function status() {
     places: allPlaces().map(p => ({ key: p.key, label: p.label, root: p.root })), backups: path.join(dataDir, 'backups'), conflicts: conflicts() };
 }
 
-module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, syncGame, conflicts, resolve, _test: { syncPlace, folder, loadState } };
+module.exports = { init, signIn, signOut, account, status, enabled, beforeGame, afterGame, syncAll, syncGame, conflicts, resolve, backups, restore, _test: { syncPlace, folder, loadState } };

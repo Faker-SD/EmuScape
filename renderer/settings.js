@@ -1249,6 +1249,7 @@ async function svOneGame(g){if(SV.gameBusy)return;SV.gameBusy=g.id;render();
     if(r&&r.error)toast(r.error);else if(r&&r.none)toast(`EmuScape doesn't know where ${g.title}'s emulator keeps its saves`);
     else{const n=(r.up||0)+(r.down||0),w=r.whole?" (its emulator keeps every game's saves together: all synced)":"";toast(n?`${g.title}: ${r.up} up, ${r.down} down${w}`:`${g.title}: already the same here and in the cloud${w}`)}}
   catch(e){toast(errMsg(e))}finally{SV.gameBusy=null;render()}}
+async function svRestore(b){if(SV.bkBusy)return;SV.bkBusy=b.id;render();try{const r=await api.savesRestore(b.id);if(r&&r.status)SV.st=r.status;toast(`${b.name}: save put back${r&&r.up?" and sent to the cloud":""}`);SV.bk=await api.savesBackups()}catch(e){toast(errMsg(e))}finally{SV.bkBusy=null;render()}}
 function svAsk(list){BS_SAVEASK.open(list).then(a=>{if(a)svDo(()=>api.savesResolve(a).then(r=>r&&r.status?{...r.status,_r:r}:r),st2=>{const r=st2&&st2._r;return r&&r.error?r.error:"Done · using the saves you picked"})})}
 function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
   const st=SV.st||{mode:(cfg.saves||{}).mode||"off",google:{}},g=st.google||{},R=[];
@@ -1274,7 +1275,12 @@ function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
   const P=st.places||[];R.push(H("What's backed up",{em:()=>String(P.length)}));
   if(!P.length)R.push(A("No saves found yet","","Set up your consoles' emulators first (Consoles): EmuScape finds where each one keeps its saves.",()=>{},{ns:true}));
   for(const p of P)R.push(A(p.label,"",p.root,()=>{},{ns:true,sub:()=>({text:p.root})}));
-  R.push(A("Saves EmuScape replaced","Open","Before a save on this PC is replaced by a newer one from the cloud, the old one is kept here (the last 15 times per emulator).",()=>api.savesOpenBackups(),{ns:true}));
+  // (own build) the saves EmuScape replaced: a list (one row per game and time) with Put back, and the folder itself
+  R.push(A("Saves EmuScape replaced",()=>SV.bkOpen?"Close":"Show","Every save that was replaced by another one (from the cloud, or by your choice) is kept. Put one back here: it returns to its emulator and goes up to the cloud.",()=>{SV.bkOpen=!SV.bkOpen;if(SV.bkOpen)api.savesBackups().then(L=>{SV.bk=L||[];render()}).catch(()=>{SV.bk=[];render()});render()},{ns:true}));
+  if(SV.bkOpen){const B=SV.bk;if(!B)R.push(A("Loading…","","",()=>{},{ns:true}));else if(!B.length)R.push(A("Nothing replaced yet","","",()=>{},{ns:true}));
+    else for(const b of B){const when=new Date(b.at).toLocaleString([],{month:"short",day:"numeric",hour:"numeric",minute:"2-digit"});
+      R.push(A(`${b.name}`,()=>SV.bkBusy===b.id?"Putting back…":"Put back",`${b.label} · replaced ${when}${b.cloud?" · the cloud's copy":" · this PC's copy"}. Put back makes it this game's save again (what's there now is kept here too) and sends it to the cloud.`,()=>twice("bk:"+b.id,()=>svRestore(b),"Press again to put this save back"),{ns:true,ask:"bk:"+b.id,sub:()=>({text:`${b.label} · replaced ${when}${b.cloud?" · cloud copy":" · this PC's copy"}`})}))}
+    R.push(A("Open the backups folder","Open","",()=>api.savesOpenBackups(),{ns:true}))}
   return R}
 function customRows(){if(!pcSt)setTimeout(pcStatus,0);cfg.pc=cfg.pc||{epic:true,quiver:true,quiverPath:"",custom:[]};const pc=cfg.pc;if(!Array.isArray(pc.custom))pc.custom=[];const rows=[];
   const again=()=>{pcSt=null;changed({rescan:true})};

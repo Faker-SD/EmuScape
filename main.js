@@ -947,6 +947,8 @@ handle('saves:signIn', async () => { const r = await savesync.signIn(); applyCfg
 handle('saves:signOut', () => { savesync.signOut(); if ((cfg.saves || {}).mode === 'google') applyCfg({ ...cfg, saves: { ...cfg.saves, mode: 'off' } }); return savesync.status(); });
 handle('saves:sync', () => savesync.syncAll().then(r => ({ ...(r || {}), status: savesync.status() })));
 handle('saves:pickFolder', async () => { const r = await dialog.showOpenDialog(win, { title: 'Choose the folder for your saves (OneDrive, Dropbox, Google Drive…)', properties: ['openDirectory', 'createDirectory'] }); return r.canceled ? '' : (r.filePaths[0] || ''); });
+handle('saves:backups', () => savesync.backups()); // (own build) the saves EmuScape replaced, and putting one back
+handle('saves:restore', ({ id } = {}) => savesync.restore(id).then(r => ({ ...r, status: savesync.status() })));
 handle('saves:openBackups', () => { const d = savesync.status().backups; try { fs.mkdirSync(d, { recursive: true }); } catch {} shell.openPath(d); return true; });
 handle('pads:reset', () => {
   const running = launcher.isRunning(); log('Controller: restarted from the shelf' + (running ? ' (a game still counts as running: its helper is left alone)' : '') + ' · helper ' + (padwatch.isRunning() ? 'running' : 'off') + ', direct reading ' + (shelfPadFallback ? 'on' : 'off') + ', window ' + (alive() && win.isFocused() ? 'focused' : 'not focused'));
