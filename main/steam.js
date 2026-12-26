@@ -153,6 +153,7 @@ function scanSteam(givenPath, opts = {}) {
         id: 'steam-' + appid,
         appid,
         title: name,
+        dir: vdf.get(st, 'installdir') ? path.join(apps, 'common', String(vdf.get(st, 'installdir'))) : '', root: steamPath, // (own build) where it's installed and Steam's own folder: Cloud saves' Find it for me
         sizeBytes: +(vdf.get(st, 'SizeOnDisk') || 0),
         minutes: s.minutes || 0,
         lastPlayed: s.lastPlayed || +(vdf.get(st, 'LastPlayed') || 0),

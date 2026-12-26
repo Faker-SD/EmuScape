@@ -66,6 +66,7 @@ const wiimote = require('./main/wiimote'); // the Wii remote on the shelf (throu
 const padsense = require('./main/padsense'); // which real controllers are plugged in (button prompts)
 const modelfind = require('./main/modelfind');
 const icons = require('./main/icons');
+const savefinder = require('./main/savefinder'); // (own build) where a PC game keeps its saves (Cloud saves)
 const savesync = require('./main/savesync'); // (own build) Cloud saves: Google Drive or a folder
 const report = require('./main/report'); // (own build) Send report → the repository's Issues on GitHub
 const dolphin = require('./main/dolphin');
@@ -922,16 +923,72 @@ async function pcSavesBefore(id) {
   const r = await savesync.beforePc(id);
   if (r && r.conflicts && r.conflicts.length) { const ans = await askSaves(r.conflicts, 'before'); if (ans) await savesync.resolve(ans).catch(e => log('Cloud saves choice', e.message)); }
 }
+// (own build) what EmuScape knows of a PC game for finding its saves: its name, Steam id, where it's installed
+function pcInfoOf(id) {
+  let g = null; try { for (const s of lastLib || []) { g = (s.games || []).find(x => x.id === id); if (g) break; } } catch {}
+  const own = (() => { try { return pcgames.byId(id); } catch { return null; } })() || {};
+  const title = (cfg.games && cfg.games[id] && cfg.games[id].title) || (g && g.title) || own.title || '';
+  const m = /^steam-(\d+)$/.exec(id), sid = m ? m[1] : (() => { try { return pcgames.steamIdOf(title) || ''; } catch { return ''; } })();
+  const exe = (cfg.games && cfg.games[id] && cfg.games[id].exe) || own.exe || '';
+  return { id, title, appid: sid ? String(sid) : '', dir: (g && g.dir) || own.dir || '', root: (g && g.root) || '', exe };
+}
+const isPcId = id => /^[a-z0-9]+-[^\\/:*?"<>|]{1,200}$/i.test(String(id || ''));
+const pcKeyOf = name => 'pc-' + (String(name || '').toLowerCase().replace(/[™®©]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'game');
+// set what Cloud saves backs up for a PC game (found → its folder and patterns); the cloud name stays once chosen
+function setPcSave(id, found) {
+  const games = { ...(cfg.games || {}) }, cur = { ...(games[id] || {}) };
+  cur.saveDir = found.root; cur.saveName = String(found.name || pcTitleOf(id, id)).slice(0, 120);
+  if (found.rules && found.rules.length && !(found.rules.length === 1 && found.rules[0] === '**')) cur.saveRules = found.rules; else delete cur.saveRules;
+  cur.saveKey = cur.saveKey || pcKeyOf(found.name || pcTitleOf(id, id));
+  games[id] = cur; applyCfg({ ...cfg, games });
+}
+async function syncPcAsk(id) {
+  if (!savesync.enabled()) return null;
+  let r = await savesync.syncPc(id);
+  if (r && r.conflicts && r.conflicts.length) { const ans = await askSaves(r.conflicts, 'now'); if (ans) r = await savesync.resolve(ans); }
+  return r;
+}
+// Details → ··· → Save folder → Find it for me
+handle('game:findSaves', async ({ id } = {}) => {
+  id = String(id || ''); if (!isPcId(id)) throw new Error('Only PC games have a save folder to find.');
+  const info = pcInfoOf(id), r = await savefinder.find(info);
+  log('Cloud saves: find', id, r.found ? 'found (' + r.files + ' files)' : r.known ? 'known, nothing on this PC' : 'not in the list');
+  if (!r.found) return { found: false, known: r.known, name: r.name || info.title };
+  setPcSave(id, r);
+  return { found: true, name: r.name, dir: r.root, files: r.files, games: cfg.games, sync: await syncPcAsk(id) };
+});
+// Settings → Cloud saves → Find my PC games' saves: every PC game on the shelf, looked for (nothing is changed)
+handle('saves:findPc', async () => {
+  const seen = new Set(), out = [];
+  for (const s of lastLib || []) for (const g of s.games || []) {
+    if (!g || g.kind === 'rom' || !isPcId(g.id) || seen.has(g.id) || String(g.id).includes(':')) continue; seen.add(g.id);
+    const info = pcInfoOf(g.id), cur = cfg.games && cfg.games[g.id];
+    if (cur && cur.saveDir) { out.push({ id: g.id, title: info.title, already: true, dir: cur.saveDir }); continue; }
+    let r = { found: false, known: false }; try { r = await savefinder.find(info); } catch (e) { log('Cloud saves: find', g.id, e.message); }
+    out.push({ id: g.id, title: info.title, steam: /^steam-/.test(g.id), found: !!r.found, known: !!r.known, dir: r.root || '', files: r.files || 0, newest: r.newest || 0 });
+  }
+  log('Cloud saves: looked for', out.length, 'PC games,', out.filter(x => x.found).length, 'found');
+  return out.sort((a, b) => (b.found - a.found) || String(a.title).localeCompare(String(b.title)));
+});
+// …then the ones the player ticked are backed up (found again here: nothing the screen says is trusted as a path)
+handle('saves:addPc', async ({ ids } = {}) => {
+  const done = [];
+  for (const id of (Array.isArray(ids) ? ids : []).slice(0, 500).map(String).filter(isPcId)) { const r = await savefinder.find(pcInfoOf(id)).catch(() => null); if (r && r.found) { setPcSave(id, r); done.push(id); } }
+  log('Cloud saves: backing up', done.length, 'PC games');
+  let sync = null; if (done.length && savesync.enabled()) { sync = await savesync.syncAll(); if (sync && sync.conflicts && sync.conflicts.length) { const ans = await askSaves(sync.conflicts, 'now'); if (ans) sync = await savesync.resolve(ans); } }
+  return { added: done.length, games: cfg.games, sync, status: savesync.status() };
+});
 handle('game:saveFolder', async ({ id, clear } = {}) => {
   id = String(id || ''); if (!/^[a-z0-9]+-[^\\/:*?"<>|]{1,200}$/i.test(id)) throw new Error('Only PC games have a save folder to choose.');
   const games = { ...(cfg.games || {}) }, cur = { ...(games[id] || {}) };
-  if (clear) { delete cur.saveDir; delete cur.saveKey; delete cur.saveName; }
+  if (clear) { delete cur.saveDir; delete cur.saveKey; delete cur.saveName; delete cur.saveRules; }
   else {
     const r = await dialog.showOpenDialog(win, { title: 'Where this game keeps its saves', defaultPath: cur.saveDir || undefined, properties: ['openDirectory'] });
     if (r.canceled || !r.filePaths[0]) return { canceled: true, games: cfg.games };
     const title = (cur.title || pcTitleOf(id, id)).replace(/[™®©]/g, '');
-    cur.saveDir = r.filePaths[0]; cur.saveName = title.slice(0, 120);
-    cur.saveKey = cur.saveKey || ('pc-' + (title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 56) || 'game'));
+    const known = savefinder.nameOf(pcInfoOf(id)); // the database's name: the same on every PC whatever the shelf calls it
+    cur.saveDir = r.filePaths[0]; cur.saveName = (known || title).slice(0, 120); delete cur.saveRules; // a folder picked by hand: all of it
+    cur.saveKey = cur.saveKey || pcKeyOf(known || title);
   }
   if (Object.keys(cur).length) games[id] = cur; else delete games[id];
   applyCfg({ ...cfg, games }); log('Cloud saves: save folder', clear ? 'cleared for' : 'set for', id);

@@ -6,6 +6,16 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.40', date: '2026-12-26', title: 'EmuScape finds your PC games\' saves',
+    highlights: [
+      "No need to know where a game saves: Settings → Cloud saves → PC games' saves looks through all your PC games, Steam or not, and backs up the ones it finds",
+      "Or one game at a time: Details → ··· → Save folder → Find it for me",
+      "Knows where about 21,000 PC games keep their saves (from PCGamingWiki, via the Ludusavi Manifest), and backs up only the save files",
+      "On your other PC do the same: each game finds its saves there and gets the newest one"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.39', date: '2026-12-25', title: 'Cloud saves for PC games',
     highlights: [
       "PC games can back up their saves too: Details → ··· → Save folder, then choose the folder the game saves in",

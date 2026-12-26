@@ -210,7 +210,8 @@ const ONE_OF = { openInto: ['last', 'home', 'museum'], clock: ['full', 'time', '
 // (own build) Cloud saves for a PC game: the folder its saves are in (Details → Save folder), and the name its copy goes
 // under in the cloud (the same on every PC, from the game's title)
 function savePick(v) { const d = typeof v.saveDir === 'string' ? v.saveDir.trim().slice(0, 1024) : '', k = typeof v.saveKey === 'string' && /^pc-[a-z0-9-]{1,60}$/.test(v.saveKey) ? v.saveKey : '';
-  return d && k ? { saveDir: d, saveKey: k, saveName: typeof v.saveName === 'string' ? v.saveName.slice(0, 120) : '' } : {}; }
+  const rules = Array.isArray(v.saveRules) ? v.saveRules.filter(r => typeof r === 'string' && r && r.length < 300 && !/(^|\/)\.\.(\/|$)/.test(r)).slice(0, 8) : [];
+  return d && k ? { saveDir: d, saveKey: k, saveName: typeof v.saveName === 'string' ? v.saveName.slice(0, 120) : '', ...(rules.length ? { saveRules: rules } : {}) } : {}; }
 function sanitize(cfg) {
   if (!isObj(cfg) || !isObj(cfg.ui)) return cfg;
   const ui = cfg.ui, d = defaults().ui;

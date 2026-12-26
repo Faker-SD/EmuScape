@@ -5230,12 +5230,18 @@ async function chooseGameEmu(g){if(!g||g.kind!=="rom"||!api.gameEmulator)return;
 // (own build) Cloud saves for a PC game: Details → ··· → Save folder (where the game keeps its saves; then backed up like
 // an emulator's, also for a game outside Steam Cloud that saves in Steam's folders)
 const pcSaveOf=g=>{const c=cfgInfo&&cfgInfo.config,o=c&&c.games&&c.games[g.id];return o&&o.saveDir||""};
-async function pcSaveFolder(g,btn){if(!g||g.kind==="rom"||!api.gameSaveFolder)return;const cur=pcSaveOf(g);
+async function pcSaveFolder(g,btn){if(!g||!isGame(g)||g.kind==="rom"||!api.gameSaveFolder)return;const cur=pcSaveOf(g);
   const pick=async clear=>{try{const r=await api.gameSaveFolder(g.id,clear);if(!r||r.canceled)return;if(cfgInfo&&cfgInfo.config)cfgInfo.config.games=r.games;
     if(clear)toast(`${g.title}'s saves are no longer backed up`);else{const y=r.sync;toast(y&&y.error?"Cloud saves: "+y.error:svOn?`${g.title}'s saves are backed up${y&&(y.up||y.down)?` · ${y.up||0} up, ${y.down||0} down`:""}`:`Save folder set · turn on Cloud saves (Settings) to back it up`)}
     if(mode==="details")try{fillDetails()}catch{}}catch(e){toast(String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,""))}};
-  if(!cur)return pick(false);
-  const r=btn.getBoundingClientRect();BsMenu.open(r.left,r.bottom+6,[{label:"Saves in: "+cur.split(/[\\/]/).slice(-2).join("\\"),off:true},{label:"Choose another folder…",fn:()=>pick(false)},{label:"Stop backing up this game",fn:()=>pick(true),danger:true}])}
+  const findIt=async()=>{if(!api.gameFindSaves)return pick(false);toast(`Looking for ${g.title}'s saves…`);
+    try{const r=await api.gameFindSaves(g.id);if(!r.found){toast(r.known?`${g.title}: no saves on this PC yet. Play it once, or choose the folder`:`EmuScape doesn't know where ${g.title} saves: choose the folder`);return}
+      if(cfgInfo&&cfgInfo.config)cfgInfo.config.games=r.games;const y=r.sync;
+      toast(y&&y.error?"Cloud saves: "+y.error:svOn?`Found ${g.title}'s saves · backed up${y&&(y.up||y.down)?` · ${y.up||0} up, ${y.down||0} down`:""}`:`Found ${g.title}'s saves · turn on Cloud saves (Settings) to back them up`);
+      if(mode==="details")try{fillDetails()}catch{}}catch(e){toast(String(e&&e.message||e).replace(/^Error invoking remote method '[^']+': (Error: )?/,""))}};
+  const r=btn.getBoundingClientRect();
+  if(!cur)return BsMenu.open(r.left,r.bottom+6,[{label:"Find it for me",fn:findIt},{label:"Choose the folder…",fn:()=>pick(false)}]);
+  BsMenu.open(r.left,r.bottom+6,[{label:"Saves in: "+cur.split(/[\\/]/).slice(-2).join("\\"),off:true},{label:"Find it again",fn:findIt},{label:"Choose another folder…",fn:()=>pick(false)},{label:"Stop backing up this game",fn:()=>pick(true),danger:true}])}
 // (own build) Cloud saves for one game (Details → ··· → Sync saves): both ways; two different saves → the player picks
 let svGameBusy=false,svOn=null; // svOn: Cloud saves on (asked of main at start and after every sync: Settings may have turned it on)
 const svCheck=()=>{if(api.savesStatus)api.savesStatus().then(st=>{svOn=!!st&&st.mode!=="off"&&(st.mode!=="google"||!!(st.google&&st.google.account))}).catch(()=>{})};setTimeout(svCheck,3000);

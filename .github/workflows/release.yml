@@ -42,6 +42,12 @@ jobs:
         env: { RTOKEN: '${{ secrets.REPORT_TOKEN }}' }
         run: |
           if [ -n "$RTOKEN" ]; then node -e "require('fs').writeFileSync('main/report-token.json', JSON.stringify({ token: process.env.RTOKEN }))"; echo "Send report: on"; else echo "Send report: no key yet (opens GitHub in the browser)"; fi
+      - name: PC games' save places (Cloud saves)
+        if: steps.v.outputs.skip != '1'
+        continue-on-error: true
+        shell: bash
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/manifest.yaml" https://raw.githubusercontent.com/mtkennerly/ludusavi-manifest/master/data/manifest.yaml && python -m pip install --quiet pyyaml && python build/savedb.py "$RUNNER_TEMP/manifest.yaml" main/savedb.json || echo "Kept the save places already in the repo"
       - name: Build
         if: steps.v.outputs.skip != '1'
         shell: pwsh

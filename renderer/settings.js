@@ -1244,6 +1244,12 @@ function svRefresh(){if(!api.savesStatus)return;SV.asked=Date.now();api.savesSta
 if(api.onSavesStatus)api.onSavesStatus(s=>{if(s.state==="syncing"){SV.busy=s.total?`Syncing… ${s.done} / ${s.total}`:"Syncing…";SV.what=s.total?`${s.label}: ${s.done} of ${s.total} files`:""}else SV.what="";if(s.state==="syncing");else{SV.busy="";if(s.state==="error")toast(s.error||"Cloud saves didn't sync");svRefresh()}if(isOpen)render()});
 function svWhen(t){if(!t)return"never";const m=Math.round((Date.now()-t)/60000);return m<1?"just now":m<60?m+" min ago":m<1440?Math.round(m/60)+" h ago":new Date(t).toLocaleDateString()}
 async function svDo(fn,okText){try{SV.busy="…";render();const st=await fn();SV.busy="";if(st&&st.mode!==undefined){SV.st=st;cfg.saves={...(cfg.saves||{}),mode:st.mode,folder:st.folder,auto:st.auto,asked:true};if(info&&info.config)info.config.saves={...cfg.saves}}if(okText)toast(typeof okText==="function"?okText(st):okText);render()}catch(e){SV.busy="";toast(errMsg(e));render()}}
+async function svFindPc(){if(SV.pcBusy)return;SV.pcBusy=true;SV.pc=null;render();try{SV.pc=await api.savesFindPc()}catch(e){toast(errMsg(e));SV.pcOpen=false}finally{SV.pcBusy=false;render()}}
+async function svAddPc(ids){if(SV.pcAdd||!ids.length)return;SV.pcAdd=true;render();
+  try{const r=await api.savesAddPc(ids);if(r&&r.status)SV.st=r.status;if(r&&r.games)cfg.games=r.games;const y=r&&r.sync;
+    toast(y&&y.error?"Cloud saves: "+y.error:`${r.added} game${r.added===1?"":"s"} backed up${y&&(y.up||y.down)?` · ${y.up||0} up, ${y.down||0} down`:""}`);await svFindPc()}
+  catch(e){toast(errMsg(e))}finally{SV.pcAdd=false;render()}}
+async function svPickPc(x){try{const r=await api.gameSaveFolder(x.id,false);if(!r||r.canceled)return;if(r.games)cfg.games=r.games;toast(`${x.title}'s saves are backed up`);await svFindPc()}catch(e){toast(errMsg(e))}}
 async function svOneGame(g){if(SV.gameBusy)return;SV.gameBusy=g.id;render();
   try{let r=await api.savesSyncGame(g.id);
     if(r&&r.conflicts&&r.conflicts.length&&window.BS_SAVEASK){const a=await BS_SAVEASK.open(r.conflicts.map(c=>({...c,name:c.name||g.title})));if(a){const r2=await api.savesResolve(a);r={...r2,whole:r.whole,up:(r.up||0)+(r2.up||0),down:(r.down||0)+(r2.down||0)}}}
@@ -1269,6 +1275,15 @@ function savesRows(){if(!SV.st&&Date.now()-SV.asked>3000)svRefresh();
   if(st.mode!=="off"&&api.savesSyncGame){R.push(A("Sync one game",()=>SV.gamesOpen?"Close":"Choose","Only one game's saves, both ways, instead of every emulator's. Also in a game's Details → ··· → Sync saves.",()=>{SV.gamesOpen=!SV.gamesOpen;if(SV.gamesOpen&&!SV.games)api.savesGames().then(L=>{SV.games=L||[];render()}).catch(()=>{SV.games=[];render()});render()},{ns:true}));
     if(SV.gamesOpen){const G=SV.games;if(!G)R.push(A("Loading your games…","","",()=>{},{ns:true}));else if(!G.length)R.push(A("No console games yet","","Set up a console's games folder first.",()=>{},{ns:true}));
       else{let last="";for(const g of G){if(g.console!==last){last=g.console;R.push(H(g.console))}R.push(A(g.title,()=>SV.gameBusy===g.id?"Syncing…":"Sync",`Sync ${g.title}'s saves with your cloud.`,()=>svOneGame(g),{ns:true,keys:"sync game "+g.title}))}}}}
+  // (own build) PC games' saves: EmuScape looks for where each PC game on the shelf keeps its saves (a list of 20,000
+  // games' save places, from the Ludusavi Manifest / PCGamingWiki) and backs up the ones the player says
+  if(st.mode!=="off"&&api.savesFindPc){R.push(A("PC games' saves",()=>SV.pcOpen?"Close":(SV.pcBusy?"Looking…":"Find them"),"EmuScape looks for where your PC games keep their saves (Steam or not) and backs them up like the emulators'. On your other PC do the same: each game finds its saves there too.",()=>{SV.pcOpen=!SV.pcOpen;if(SV.pcOpen)svFindPc();render()},{keys:"pc games saves find steam backup"}));
+    if(SV.pcOpen){const P=SV.pc;if(!P)R.push(A("Looking through your PC games…","","This takes a few seconds.",()=>{},{ns:true}));else if(!P.length)R.push(A("No PC games on your shelf","","",()=>{},{ns:true}));
+      else{const F=P.filter(x=>x.found),D=P.filter(x=>x.already),N=P.filter(x=>!x.found&&!x.already);
+        if(F.length)R.push(A(`Back up all ${F.length} found`,()=>SV.pcAdd?"Backing up…":"Back up all","Every game below whose saves were found.",()=>svAddPc(F.map(x=>x.id)),{ns:true}));
+        if(F.length){R.push(H("Found"));for(const x of F)R.push(A(x.title,()=>SV.pcAdd?"…":"Back up",`${x.dir} · ${x.files} file${x.files===1?"":"s"}${x.newest?" · last saved "+new Date(x.newest).toLocaleDateString():""}${x.steam?" · Steam may also keep it in its own cloud":""}`,()=>svAddPc([x.id]),{ns:true,keys:"pc save "+x.title}))}
+        if(D.length){R.push(H("Backed up"));for(const x of D)R.push(A(x.title+" ✓","",x.dir,()=>{},{ns:true}))}
+        if(N.length){R.push(H("Not found"));for(const x of N)R.push(A(x.title,"Choose…",x.known?"EmuScape knows this game but found no saves here: play it once, or choose its save folder.":"EmuScape doesn't know where this game saves: choose its save folder.",()=>svPickPc(x),{ns:true,keys:"pc save "+x.title}))}}}}
   // (own build) games with two different saves (this PC and the cloud): the player picks (saveask.js)
   const CF=st.conflicts||[];
   if(CF.length&&window.BS_SAVEASK){R.push(H("Needs your choice",{em:()=>String(CF.length)}));

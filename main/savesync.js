@@ -223,7 +223,7 @@ function placesFor(systemId, exe) {
   return places.places(e, systemId, sc.romDirs || []);
 }
 // (own build) a PC game's save folder (Details → Save folder): one place of its own, named the same on every PC (saveKey)
-function pcPlace(id) { const g = (getCfg().games || {})[id]; return g && g.saveDir && g.saveKey ? { key: g.saveKey, label: g.saveName || g.saveKey.slice(3), root: g.saveDir, rules: ['**'], one: true, depth: 8 } : null; }
+function pcPlace(id) { const g = (getCfg().games || {})[id]; return g && g.saveDir && g.saveKey ? { key: g.saveKey, label: g.saveName || g.saveKey.slice(3), root: g.saveDir, rules: g.saveRules && g.saveRules.length ? g.saveRules : ['**'], one: true, depth: g.saveRules && g.saveRules.length && !g.saveRules.some(r => r.includes('**')) ? Math.max(...g.saveRules.map(r => r.split('/').length)) : 8 } : null; }
 function pcPlaces() { return Object.keys(getCfg().games || {}).map(pcPlace).filter(Boolean); }
 function allPlaces() {
   const seen = new Set(), out = [...pcPlaces()], sys = getCfg().systems || {};
