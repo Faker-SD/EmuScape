@@ -6,6 +6,15 @@
 //   sections: [{ h, items: [[headline, more]] }] }; newest first.
 window.BS_WHATSNEW = [
   {
+    version: '2.0.46', date: '2026-12-26', title: 'Pick a menu style from pictures',
+    highlights: [
+      "Settings → Look → How games show is now a row of small pictures, like the themes: see each style before you pick it",
+      "Channels: big ‹ › buttons on the sides to go to the next screen of games",
+      "Channels: box covers show whole (over a soft blur of themselves) instead of cut off; PC games use their wide Steam art"
+    ],
+    sections: []
+  },
+  {
     version: '2.0.45', date: '2026-12-26', title: 'Channels takes the whole screen',
     highlights: [
       "Channels is now a full light screen: pages of rounded screens, the console at the top with ‹ › to change it, and a bar at the bottom with the clock, the date and two round buttons (Settings and Find)",

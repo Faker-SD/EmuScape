@@ -43,6 +43,7 @@ window.BS_MENUS = function (A) {
     d.innerHTML = '<div class="mv-bg" id="mvBg"></div><div class="mv-frame"><div class="mv-head" id="mvHead"></div><div class="mv-track" id="mvTrack"></div><div class="mv-foot" id="mvFoot"></div></div>'
       // channels: the whole screen is the menu: the console at the top (‹ ›), and a bar at the bottom with the clock and
       // two round buttons (Settings, Find)
+      + '<button type="button" class="mv-arrow l" data-a="prev" aria-label="Previous page">‹</button><button type="button" class="mv-arrow r" data-a="next" aria-label="Next page">›</button>'
       + '<div class="mv-chtop"><button type="button" class="mv-sys" data-a="sys-">‹</button><span class="mv-sysname" id="mvSys"></span><button type="button" class="mv-sys" data-a="sys+">›</button><span class="mv-chgame" id="mvGame"></span></div>'
       + '<div class="mv-chbar"><svg class="mv-curve" viewBox="0 0 1600 200" preserveAspectRatio="none" aria-hidden="true"><path class="f" d="M0 40 H250 C330 40 340 78 420 78 H1180 C1260 78 1270 40 1350 40 H1600 V200 H0 Z"/><path class="s" d="M0 40 H250 C330 40 340 78 420 78 H1180 C1260 78 1270 40 1350 40 H1600"/></svg>'
       + '<button type="button" class="mv-pod l" data-a="settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></button>'
@@ -62,6 +63,14 @@ window.BS_MENUS = function (A) {
   function page(d) { const c = cur(); if (!c || !c.items) return; const n = c.items.length, pg = Math.floor(V.sel / PER) + d; if (pg < 0 || pg * PER > n - 1) return; if (go(Math.min(n - 1, pg * PER))) play_("tick", { dir: d }); }
 
   function tile(g, k, art) {
+    // channels: a wide screen. A game with wide art (PC games' Steam art) fills it; a box cover is shown whole, over a
+    // blurred copy of itself (cut to fit, the covers lost their tops and bottoms)
+    if (MV.style === "channels") {
+      const hero = isGame(g) && g.art && g.art.hero, cv = coverOf(g), u = hero || cv;
+      const img = !u ? `<span class="mv-x">${esc(label(g))}</span>` : hero ? `<img loading="lazy" decoding="async" src="${esc(thumb(hero, 480))}" alt="">`
+        : `<img class="mv-blur" loading="lazy" decoding="async" src="${esc(thumb(cv, 160))}" alt=""><img class="mv-fit" loading="lazy" decoding="async" src="${esc(thumb(cv, 320))}" alt="">`;
+      return `<div class="mv-t${k === V.sel ? " on" : ""}" data-k="${k}"><div class="mv-c">${img}</div><div class="mv-n">${esc(label(g))}</div></div>`;
+    }
     const src = art ? artOf(g) : coverOf(g), img = src ? `<img loading="lazy" decoding="async" src="${esc(thumb(src, art ? 512 : 320))}" alt="">` : `<span class="mv-x">${esc(label(g))}</span>`;
     return `<div class="mv-t${k === V.sel ? " on" : ""}" data-k="${k}"><div class="mv-c">${img}</div><div class="mv-n">${esc(label(g))}</div></div>`;
   }
@@ -71,7 +80,7 @@ window.BS_MENUS = function (A) {
     if (MV.style === "channels") {
       const pages = []; for (let p = 0; p * PER < Math.max(1, items.length); p++) pages.push(items.slice(p * PER, p * PER + PER));
       tr.innerHTML = pages.map((pg, p) => `<div class="mv-page">${pg.map((g, j) => tile(g, p * PER + j, false)).join("")}${Array.from({ length: PER - pg.length }, () => '<div class="mv-t mv-empty"><div class="mv-c"></div></div>').join("")}</div>`).join("")
-        + '<button type="button" class="mv-arrow l" data-a="prev" aria-label="Previous page">‹</button><button type="button" class="mv-arrow r" data-a="next" aria-label="Next page">›</button>';
+        ;
     } else tr.innerHTML = items.map((g, k) => tile(g, k, MV.style === "panels" || MV.style === "stack" || MV.style === "spotlight")).join("");
     MV.selSig = ""; MV.page = -1; selUpdate(true);
   }
